@@ -12,6 +12,7 @@ enum WorkspaceSegment: String, CaseIterable, Identifiable {
 
 struct WorkspaceView: View {
     @EnvironmentObject var store: CursorRemoteStore
+    @Environment(\.dismiss) private var dismiss
     @State private var segment: WorkspaceSegment = .files
     @State private var terminalCommand = ""
     @State private var commitMessage = ""
@@ -39,6 +40,12 @@ struct WorkspaceView: View {
             }
             .navigationTitle(store.activeWorkspace?.name ?? "Workspace")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                        .foregroundStyle(store.accentColor)
+                }
+            }
             .sheet(isPresented: $showFileSheet) {
                 codeViewerSheet
             }
@@ -259,7 +266,7 @@ struct WorkspaceView: View {
                     Button {
                         let summary = store.diagnostics.map { "\($0.filePath):\($0.line) \($0.message)" }.joined(separator: "\n")
                         store.composerText = "Fix these workspace diagnostics:\n\(summary)"
-                        store.selectedTab = .chat
+                        dismiss()
                         store.sendPrompt()
                     } label: {
                         Label("Fix All \(store.diagnostics.count) Problems with Agent", systemImage: "sparkles")
@@ -362,7 +369,7 @@ struct WorkspaceView: View {
                             store.mentionedPaths.append(path)
                         }
                         showFileSheet = false
-                        store.selectedTab = .chat
+                        dismiss()
                     }
                     .foregroundStyle(store.accentColor)
                 }

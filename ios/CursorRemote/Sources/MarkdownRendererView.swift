@@ -1,69 +1,38 @@
 import SwiftUI
 import UIKit
 
-private enum MarkdownBlock: Identifiable {
-    case text(id: Int, content: String)
-    case code(id: Int, language: String, code: String)
-
-    var id: Int {
-        switch self {
-        case .text(let id, _), .code(let id, _, _): return id
-        }
-    }
+struct MarkdownSegment: Identifiable {
+    let id = UUID()
+    let isCode: Bool
+    let language: String
+    let content: String
 }
 
 struct MarkdownRendererView: View {
     let markdown: String
     let accentColor: Color
+    @State private var copiedId: UUID?
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ForEach(parseBlocks(markdown)) { block in
-                switch block {
-                case .text(_, let text):
-                    if let attributed = try? AttributedString(markdown: text, options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)) {
-                        Text(attributed)
-                            .font(.system(size: 15, weight: .regular))
-                            .foregroundStyle(OLEDTheme.textPrimary)
-                            .tint(accentColor)
-                            .textSelection(.enabled)
-                            .lineSpacing(4)
-                    } else {
-                        Text(text)
-                            .font(.system(size: 15))
-                            .foregroundStyle(OLEDTheme.textPrimary)
-                            .textSelection(.enabled)
-                    }
-                case .code(_, let language, let code):
-                    CodeBlockView(language: language, code: code, accentColor: accentColor)
-                }
-            }
-        }
-    }
-
-    private func parseBlocks(_ input: String) -> [MarkdownBlock] {
-        var blocks: [MarkdownBlock] = []
-        let lines = input.components(separatedBy: "\n")
+    private var segments: [MarkdownSegment] {
+        var result: [MarkdownSegment] = []
+        let lines = markdown.components(separatedBy: "\n")
         var inCode = false
         var currentLang = ""
         var buffer: [String] = []
-        var nextId = 0
 
         for line in lines {
             if line.trimmingCharacters(in: .whitespaces).hasPrefix("```") {
                 if inCode {
-                    blocks.append(.code(id: nextId, language: currentLang, code: buffer.joined(separator: "\n")))
-                    nextId += 1
+                    result.append(MarkdownSegment(isCode: true, language: currentLang, content: buffer.joined(separator: "\n")))
                     buffer = []
                     currentLang = ""
                     inCode = false
                 } else {
                     if !buffer.isEmpty {
-                        blocks.append(.text(id: nextId, content: buffer.joined(separator: "\n")))
-                        nextId += 1
+                        result.append(MarkdownSegment(isCode: false, language: "", content: buffer.joined(separator: "\n")))
                         buffer = []
                     }
-                    currentLang = line.trimmingCharacters(in: .whitespaces).dropFirst(3).trimmingCharacters(in: .whitespaces)
+                    currentLang = String(line.trimmingCharacters(in: .whitespaces).dropFirst(3))
                     inCode = true
                 }
             } else {
@@ -71,90 +40,88 @@ struct MarkdownRendererView: View {
             }
         }
         if !buffer.isEmpty {
-            if inCode {
-                blocks.append(.code(id: nextId, language: currentLang, code: buffer.joined(separator: "\n")))
-            } else {
-                blocks.append(.text(id: nextId, content: buffer.joined(separator: "\n")))
-            }
+            result.append(MarkdownSegment(isCode: inCode, language: currentLang, content: buffer.joined(separator: "\n")))
         }
-        return blocks
+        return result
     }
-}
-
-struct CodeBlockView: View {
-    let language: String
-    let code: String
-    let accentColor: Color
-    @State private var copied = false
-    @State private var wrapLines = false
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(segments) { segment in
+                if segment.isCode {
+                    codeBlockView(segment)
+                } else {
+                    proseView(segment.content)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func proseView(_ text: String) -> some View {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            if let attributed = try? AttributedString(markdown: trimmed, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) {
+                Text(attributed)
+                    .font(.system(size: 15.5))
+                    .foregroundStyle(OLEDTheme.textPrimary)
+                    .lineSpacing(4.5)
+                    .tint(accentColor)
+                    .textSelection(.enabled)
+            } else {
+                Text(trimmed)
+                    .font(.system(size: 15.5))
+                    .foregroundStyle(OLEDTheme.textPrimary)
+                    .lineSpacing(4.5)
+                    .textSelection(.enabled)
+            }
+        }
+    }
+
+    private func codeBlockView(_ segment: MarkdownSegment) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(language.isEmpty ? "code" : language.lowercased())
-                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                Text(segment.language.isEmpty ? "code" : segment.language.lowercased())
+                    .font(.system(size: 11.5, weight: .medium, design: .monospaced))
                     .foregroundStyle(OLEDTheme.textSecondary)
                 Spacer()
                 Button {
-                    wrapLines.toggle()
-                } label: {
-                    Image(systemName: wrapLines ? "text.alignleft" : "arrow.left.and.right")
-                        .font(.system(size: 11))
-                        .foregroundStyle(OLEDTheme.textSecondary)
-                }
-                .padding(.trailing, 8)
-                Button {
-                    UIPasteboard.general.string = code
-                    copied = true
+                    UIPasteboard.general.string = segment.content
+                    copiedId = segment.id
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
+                    Task {
+                        try? await Task.sleep(nanoseconds: 1_500_000_000)
+                        if copiedId == segment.id { copiedId = nil }
+                    }
                 } label: {
                     HStack(spacing: 4) {
-                        Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                        Text(copied ? "Copied" : "Copy")
+                        Image(systemName: copiedId == segment.id ? "checkmark" : "doc.on.doc")
+                            .font(.system(size: 11))
+                        Text(copiedId == segment.id ? "Copied" : "Copy")
+                            .font(.system(size: 11.5, weight: .medium))
                     }
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(copied ? accentColor : OLEDTheme.textSecondary)
+                    .foregroundStyle(copiedId == segment.id ? accentColor : OLEDTheme.textSecondary)
                 }
+                .buttonStyle(.plain)
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 13)
             .padding(.vertical, 8)
             .background(OLEDTheme.surfaceElevated)
 
-            Group {
-                if wrapLines {
-                    codeLinesView
-                } else {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        codeLinesView
-                    }
-                }
+            ScrollView(.horizontal, showsIndicators: false) {
+                Text(segment.content)
+                    .font(.system(size: 13, design: .monospaced))
+                    .foregroundStyle(Color(red: 224 / 255, green: 232 / 255, blue: 245 / 255))
+                    .lineSpacing(3.5)
+                    .textSelection(.enabled)
+                    .padding(13)
             }
-            .padding(12)
         }
-        .background(OLEDTheme.pitchBlack)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(OLEDTheme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(OLEDTheme.hairline, lineWidth: 1)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(OLEDTheme.subtleStroke, lineWidth: 0.9)
         )
-    }
-
-    private var codeLinesView: some View {
-        let lines = code.components(separatedBy: "\n")
-        return VStack(alignment: .leading, spacing: 3) {
-            ForEach(Array(lines.enumerated()), id: \.offset) { idx, line in
-                HStack(alignment: .top, spacing: 10) {
-                    Text("\(idx + 1)")
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(OLEDTheme.textMuted)
-                        .frame(minWidth: 20, alignment: .trailing)
-                    Text(line.isEmpty ? " " : line)
-                        .font(.system(size: 12.5, design: .monospaced))
-                        .foregroundStyle(line.trimmingCharacters(in: .whitespaces).hasPrefix("//") ? OLEDTheme.textMuted : OLEDTheme.textPrimary)
-                        .fixedSize(horizontal: !wrapLines, vertical: true)
-                }
-            }
-        }
     }
 }

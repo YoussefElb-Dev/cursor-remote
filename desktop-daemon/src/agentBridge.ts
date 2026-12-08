@@ -1,4 +1,7 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import type {
   AgentTaskStatus,
   ChatMessage,
@@ -28,16 +31,251 @@ export class AgentBridge {
   private sessions = new Map<string, ChatSession>();
   private activeControllers = new Map<string, AbortController>();
   private steeringQueues = new Map<string, string[]>();
+  private sessionsFilePath: string;
 
   constructor(
     private workspaceService: WorkspaceService,
     private permissionManager: PermissionManager,
-    private getModels: () => ModelDescriptor[]
-  ) {}
+    private getModels: () => ModelDescriptor[],
+    sessionsFilePath?: string
+  ) {
+    this.sessionsFilePath = sessionsFilePath ?? path.join(os.homedir(), '.cursor-remote', 'sessions.json');
+  }
+
+  public async initializeSessions(defaultWorkspaceId: string, defaultModelId: string, importCursorTranscripts = true): Promise<void> {
+    try {
+      const raw = await fs.readFile(this.sessionsFilePath, 'utf8');
+      const parsed = JSON.parse(raw) as ChatSession[];
+      if (Array.isArray(parsed)) {
+        for (const sess of parsed) {
+          if (sess && typeof sess.id === 'string' && Array.isArray(sess.messages)) {
+            this.sessions.set(sess.id, {
+              ...sess,
+              status: sess.status === 'streaming' || sess.status === 'thinking' ? 'idle' : sess.status,
+            });
+          }
+        }
+      }
+    } catch {
+      // No persisted sessions yet.
+    }
+
+    if (importCursorTranscripts) {
+      await this.importCursorAgentTranscripts(defaultWorkspaceId, defaultModelId);
+    }
+
+    if (this.sessions.size === 0) {
+      const now = new Date().toISOString();
+      const starter: ChatSession = {
+        id: `session-${crypto.randomUUID().slice(0, 8)}`,
+        workspaceId: defaultWorkspaceId,
+        title: 'Workspace Assistant',
+        modelId: defaultModelId,
+        mode: 'agent',
+        reasoningEffort: 'high',
+        maxMode: false,
+        status: 'idle',
+        contextTokensUsed: 0,
+        contextTokensLimit: 200_000,
+        updatedAt: now,
+        unreadCount: 0,
+        isPinned: false,
+        messages: [],
+      };
+      this.sessions.set(starter.id, starter);
+      await this.persistSessions();
+    }
+  }
+
+  private async importCursorAgentTranscripts(defaultWorkspaceId: string, defaultModelId: string): Promise<void> {
+    const projectsDir = path.join(os.homedir(), '.cursor', 'projects');
+    try {
+      const projectEntries = await fs.readdir(projectsDir, { withFileTypes: true });
+      const candidates: Array<{ filePath: string; mtimeMs: number; sessionId: string }> = [];
+
+      for (const proj of projectEntries) {
+        if (!proj.isDirectory()) continue;
+        const transcriptsDir = path.join(projectsDir, proj.name, 'agent-transcripts');
+        try {
+          const files = await fs.readdir(transcriptsDir, { withFileTypes: true });
+          for (const f of files) {
+            if (f.isFile() && f.name.endsWith('.jsonl')) {
+              const full = path.join(transcriptsDir, f.name);
+              const stat = await fs.stat(full).catch(() => null);
+              if (stat) {
+                candidates.push({ filePath: full, mtimeMs: stat.mtimeMs, sessionId: `cursor-${f.name.replace(/\.jsonl$/, '')}` });
+              }
+            } else if (f.isDirectory()) {
+              const nested = path.join(transcriptsDir, f.name, `${f.name}.jsonl`);
+              const stat = await fs.stat(nested).catch(() => null);
+              if (stat) {
+                candidates.push({ filePath: nested, mtimeMs: stat.mtimeMs, sessionId: `cursor-${f.name}` });
+              }
+            }
+          }
+        } catch {
+          // Project may not have transcripts.
+        }
+      }
+
+      candidates.sort((a, b) => b.mtimeMs - a.mtimeMs);
+      for (const item of candidates.slice(0, 10)) {
+        if (this.sessions.has(item.sessionId)) continue;
+        const imported = await this.parseTranscriptFile(item.filePath, item.sessionId, defaultWorkspaceId, defaultModelId, item.mtimeMs);
+        if (imported && imported.messages.length > 0) {
+          this.sessions.set(imported.id, imported);
+        }
+      }
+    } catch {
+      // Cursor projects directory not present on host.
+    }
+  }
+
+  private async parseTranscriptFile(
+    filePath: string,
+    sessionId: string,
+    workspaceId: string,
+    modelId: string,
+    mtimeMs: number
+  ): Promise<ChatSession | null> {
+    try {
+      const text = await fs.readFile(filePath, 'utf8');
+      const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0).slice(-30);
+      const messages: ChatMessage[] = [];
+      for (const line of lines) {
+        try {
+          const parsed = JSON.parse(line) as {
+            role?: string;
+            message?: { content?: Array<{ type?: string; text?: string }> | string };
+            content?: string;
+          };
+          const role = parsed.role === 'user' || parsed.role === 'assistant' ? parsed.role : null;
+          if (!role) continue;
+          let content = '';
+          if (typeof parsed.content === 'string') {
+            content = parsed.content;
+          } else if (typeof parsed.message?.content === 'string') {
+            content = parsed.message.content;
+          } else if (Array.isArray(parsed.message?.content)) {
+            content = parsed.message.content
+              .filter((b) => b.type === 'text' && typeof b.text === 'string')
+              .map((b) => b.text!)
+              .join('\n');
+          }
+          content = content.replace(/<user_query>|<\/user_query>/g, '').trim();
+          if (!content) continue;
+          messages.push({
+            id: crypto.randomUUID(),
+            sessionId,
+            role,
+            content: content.slice(0, 4000),
+            modelId,
+            mode: 'agent',
+            createdAt: new Date(mtimeMs).toISOString(),
+            isStreaming: false,
+          });
+        } catch {
+          // Skip malformed transcript line.
+        }
+      }
+      if (messages.length === 0) return null;
+      const firstUser = messages.find((m) => m.role === 'user')?.content ?? 'Cursor Chat';
+      const cleanTitle = firstUser.replace(/\s+/g, ' ').trim().slice(0, 46) || 'Cursor Chat';
+      return {
+        id: sessionId,
+        workspaceId,
+        title: cleanTitle,
+        modelId,
+        mode: 'agent',
+        reasoningEffort: 'high',
+        maxMode: false,
+        status: 'completed',
+        contextTokensUsed: Math.min(120_000, messages.reduce((acc, m) => acc + Math.ceil(m.content.length / 4), 0)),
+        contextTokensLimit: 200_000,
+        updatedAt: new Date(mtimeMs).toISOString(),
+        unreadCount: 0,
+        isPinned: false,
+        messages,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  private async persistSessions(): Promise<void> {
+    try {
+      await fs.mkdir(path.dirname(this.sessionsFilePath), { recursive: true });
+      const list = this.listSessions();
+      await fs.writeFile(this.sessionsFilePath, JSON.stringify(list, null, 2), 'utf8');
+    } catch {
+      // Best-effort persistence.
+    }
+  }
 
   public listSessions(workspaceId?: string): ChatSession[] {
-    const all = Array.from(this.sessions.values());
+    const all = Array.from(this.sessions.values()).sort((a, b) => {
+      const pinDiff = Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned));
+      if (pinDiff !== 0) return pinDiff;
+      return b.updatedAt.localeCompare(a.updatedAt);
+    });
     return workspaceId ? all.filter((s) => s.workspaceId === workspaceId) : all;
+  }
+
+  public createSession(params: {
+    sessionId?: string;
+    workspaceId: string;
+    title?: string;
+    modelId: string;
+    mode: CursorMode;
+    reasoningEffort: ReasoningEffort;
+    maxMode?: boolean;
+  }): ChatSession {
+    const model = this.getModels().find((m) => m.id === params.modelId);
+    const created: ChatSession = {
+      id: params.sessionId ?? crypto.randomUUID(),
+      workspaceId: params.workspaceId,
+      title: params.title?.trim() || 'New Chat',
+      modelId: params.modelId,
+      mode: params.mode,
+      reasoningEffort: params.reasoningEffort,
+      maxMode: Boolean(params.maxMode),
+      status: 'idle',
+      contextTokensUsed: 0,
+      contextTokensLimit: model?.contextWindow ?? 200_000,
+      updatedAt: new Date().toISOString(),
+      unreadCount: 0,
+      isPinned: false,
+      messages: [],
+    };
+    this.sessions.set(created.id, created);
+    void this.persistSessions();
+    return created;
+  }
+
+  public renameSession(sessionId: string, title: string): ChatSession | null {
+    const session = this.sessions.get(sessionId);
+    if (!session) return null;
+    const cleaned = title.trim();
+    if (!cleaned) return session;
+    session.title = cleaned.slice(0, 80);
+    session.updatedAt = new Date().toISOString();
+    void this.persistSessions();
+    return session;
+  }
+
+  public pinSession(sessionId: string, pinned: boolean): ChatSession | null {
+    const session = this.sessions.get(sessionId);
+    if (!session) return null;
+    session.isPinned = pinned;
+    void this.persistSessions();
+    return session;
+  }
+
+  public deleteSession(sessionId: string): boolean {
+    this.abortSession(sessionId);
+    const deleted = this.sessions.delete(sessionId);
+    if (deleted) void this.persistSessions();
+    return deleted;
   }
 
   public steerSession(sessionId: string, instruction: string): void {
@@ -56,6 +294,7 @@ export class AgentBridge {
     if (session) {
       session.status = 'cancelled';
       session.updatedAt = new Date().toISOString();
+      void this.persistSessions();
     }
   }
 
@@ -73,8 +312,45 @@ export class AgentBridge {
       session.messages = [summaryMsg, ...session.messages.slice(-2)];
       session.contextTokensUsed = Math.max(1200, Math.round(session.contextTokensUsed * 0.25));
       session.updatedAt = new Date().toISOString();
+      void this.persistSessions();
     }
     return session;
+  }
+
+  public async editMessageAndResend(
+    params: {
+      sessionId: string;
+      workspaceId: string;
+      workspaceName: string;
+      messageId: string;
+      newContent: string;
+      modelId: string;
+      mode: CursorMode;
+      reasoningEffort: ReasoningEffort;
+      maxMode?: boolean;
+    },
+    callbacks: AgentBridgeCallbacks
+  ): Promise<void> {
+    const session = this.sessions.get(params.sessionId);
+    if (session) {
+      const idx = session.messages.findIndex((m) => m.id === params.messageId);
+      if (idx >= 0) {
+        session.messages = session.messages.slice(0, idx);
+      }
+    }
+    await this.sendPrompt(
+      {
+        sessionId: params.sessionId,
+        workspaceId: params.workspaceId,
+        workspaceName: params.workspaceName,
+        prompt: params.newContent,
+        modelId: params.modelId,
+        mode: params.mode,
+        reasoningEffort: params.reasoningEffort,
+        maxMode: params.maxMode,
+      },
+      callbacks
+    );
   }
 
   public async sendPrompt(
@@ -118,12 +394,16 @@ export class AgentBridge {
       attachments: savedAttachments,
       createdAt: startedAt,
     };
+    if (session.messages.length === 0 && (session.title === 'New Chat' || session.title === 'New Session' || session.title === 'Workspace Assistant')) {
+      session.title = params.prompt.replace(/\s+/g, ' ').trim().slice(0, 48) || session.title;
+    }
     session.messages.push(userMsg);
     session.modelId = params.modelId;
     session.mode = params.mode;
     session.reasoningEffort = params.reasoningEffort;
     session.status = 'thinking';
     session.updatedAt = startedAt;
+    void this.persistSessions();
 
     const assistantMsgId = crypto.randomUUID();
     const controller = new AbortController();
@@ -156,7 +436,6 @@ export class AgentBridge {
 
     emitLive('thinking', `Routing to ${model?.displayName ?? params.modelId}`, 0.15);
 
-    // Forward to active Cursor IDE extension if attached.
     callbacks.onIdeForward?.({
       type: 'ide.agentPrompt',
       sessionId: session.id,
@@ -209,7 +488,7 @@ export class AgentBridge {
         } else {
           emitLive('runningTool', `Running ${command}`, 0.6);
           const term = this.workspaceService.runTerminalCommand(params.workspaceId, command, () => {});
-          commandOutput = `Started terminal task \`${term.id}\` in \`${params.workspaceName}\`. Check the Terminals tab for live output.`;
+          commandOutput = `Started terminal task \`${term.id}\` in \`${params.workspaceName}\`. Check Workspace Explorer > Terminals for live output.`;
           toolRecord.status = 'completed';
           toolRecord.finishedAt = new Date().toISOString();
           toolRecord.outputPreview = commandOutput;
@@ -262,6 +541,7 @@ export class AgentBridge {
       session.status = 'completed';
       session.contextTokensUsed += Math.ceil((params.prompt.length + finalContent.length) / 4);
       session.updatedAt = completed.createdAt;
+      void this.persistSessions();
 
       callbacks.onCompleted(session.id, completed);
       emitLive('completed', 'Completed', 1.0);
@@ -269,6 +549,7 @@ export class AgentBridge {
       const message = err instanceof Error ? err.message : String(err);
       const isRateLimit = /429|rate limit|quota/i.test(message);
       session.status = controller.signal.aborted ? 'cancelled' : 'failed';
+      void this.persistSessions();
       callbacks.onError(session.id, message, isRateLimit);
       emitLive(session.status, isRateLimit ? 'Rate limit reached' : 'Task halted', 1.0);
     } finally {
@@ -293,7 +574,7 @@ export class AgentBridge {
     const created: ChatSession = {
       id: params.sessionId,
       workspaceId: params.workspaceId,
-      title: params.prompt.slice(0, 48) || 'New Session',
+      title: params.prompt.slice(0, 48) || 'New Chat',
       modelId: params.modelId,
       mode: params.mode,
       reasoningEffort: params.reasoningEffort,
@@ -303,6 +584,7 @@ export class AgentBridge {
       contextTokensLimit: model?.contextWindow ?? 200_000,
       updatedAt: new Date().toISOString(),
       unreadCount: 0,
+      isPinned: false,
       messages: [],
     };
     this.sessions.set(created.id, created);

@@ -199,6 +199,7 @@ export interface ChatSession {
   contextTokensLimit: number;
   updatedAt: string;
   unreadCount: number;
+  isPinned?: boolean;
   messages: ChatMessage[];
 }
 
@@ -318,6 +319,19 @@ export type ClientRpcMessage =
   | { type: 'workspaces.open'; path: string }
   | { type: 'sessions.list'; workspaceId?: string }
   | {
+      type: 'sessions.create';
+      sessionId?: string;
+      workspaceId: string;
+      title?: string;
+      modelId: string;
+      mode: CursorMode;
+      reasoningEffort: ReasoningEffort;
+      maxMode?: boolean;
+    }
+  | { type: 'sessions.rename'; sessionId: string; title: string }
+  | { type: 'sessions.pin'; sessionId: string; pinned: boolean }
+  | { type: 'sessions.delete'; sessionId: string }
+  | {
       type: 'chat.send';
       sessionId: string;
       workspaceId: string;
@@ -328,6 +342,17 @@ export type ClientRpcMessage =
       maxMode?: boolean;
       attachments?: MessageAttachment[];
       mentionedPaths?: string[];
+    }
+  | {
+      type: 'chat.editMessage';
+      sessionId: string;
+      workspaceId: string;
+      messageId: string;
+      newContent: string;
+      modelId: string;
+      mode: CursorMode;
+      reasoningEffort: ReasoningEffort;
+      maxMode?: boolean;
     }
   | { type: 'chat.steer'; sessionId: string; instruction: string }
   | { type: 'chat.abort'; sessionId: string }

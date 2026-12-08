@@ -327,7 +327,7 @@ public struct ChatMessage: Codable, Identifiable, Hashable {
 
 public struct ChatSession: Codable, Identifiable, Hashable {
     public let id: String
-    public let workspaceId: String
+    public var workspaceId: String
     public var title: String
     public var modelId: String
     public var mode: CursorMode
@@ -338,7 +338,40 @@ public struct ChatSession: Codable, Identifiable, Hashable {
     public var contextTokensLimit: Int
     public var updatedAt: String
     public var unreadCount: Int
+    public var isPinned: Bool?
     public var messages: [ChatMessage]
+
+    public init(
+        id: String,
+        workspaceId: String,
+        title: String,
+        modelId: String,
+        mode: CursorMode,
+        reasoningEffort: ReasoningEffort,
+        maxMode: Bool,
+        status: AgentTaskStatus,
+        contextTokensUsed: Int,
+        contextTokensLimit: Int,
+        updatedAt: String,
+        unreadCount: Int,
+        isPinned: Bool? = false,
+        messages: [ChatMessage]
+    ) {
+        self.id = id
+        self.workspaceId = workspaceId
+        self.title = title
+        self.modelId = modelId
+        self.mode = mode
+        self.reasoningEffort = reasoningEffort
+        self.maxMode = maxMode
+        self.status = status
+        self.contextTokensUsed = contextTokensUsed
+        self.contextTokensLimit = contextTokensLimit
+        self.updatedAt = updatedAt
+        self.unreadCount = unreadCount
+        self.isPinned = isPinned
+        self.messages = messages
+    }
 }
 
 public struct PendingApprovalSummary: Codable, Hashable {

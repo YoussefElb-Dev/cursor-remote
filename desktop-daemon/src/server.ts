@@ -46,19 +46,27 @@ export interface DaemonOptions {
   workspacePaths?: string[];
   enableBonjour?: boolean;
   enableQrOutput?: boolean;
+  sessionsFilePath?: string;
+  importCursorTranscripts?: boolean;
 }
 
 function getLocalIPv4Addresses(): string[] {
   const nets = os.networkInterfaces();
-  const addresses: string[] = [];
-  for (const entries of Object.values(nets)) {
+  const ranked: Array<{ address: string; priority: number }> = [];
+  for (const [ifaceName, entries] of Object.entries(nets)) {
+    const isVirtual = /vEthernet|WSL|Hyper-V|Docker|VirtualBox|VMware|Tailscale|Loopback/i.test(ifaceName);
     for (const addr of entries ?? []) {
       if (addr.family === 'IPv4' && !addr.internal) {
-        addresses.push(addr.address);
+        let priority = isVirtual ? 50 : 10;
+        if (!isVirtual && addr.address.startsWith('192.168.')) priority = 1;
+        else if (!isVirtual && addr.address.startsWith('10.')) priority = 2;
+        else if (!isVirtual && /^172\.(1[6-9]|2\d|3[01])\./.test(addr.address)) priority = 3;
+        ranked.push({ address: addr.address, priority });
       }
     }
   }
-  return addresses.length ? addresses : ['127.0.0.1'];
+  ranked.sort((a, b) => a.priority - b.priority);
+  return ranked.length ? ranked.map((r) => r.address) : ['127.0.0.1'];
 }
 
 export class CursorRemoteDaemon {
@@ -81,7 +89,12 @@ export class CursorRemoteDaemon {
   public readonly agentBridge: AgentBridge;
 
   constructor(private options: DaemonOptions = {}) {
-    this.agentBridge = new AgentBridge(this.workspaceService, this.permissionManager, () => this.models);
+    this.agentBridge = new AgentBridge(
+      this.workspaceService,
+      this.permissionManager,
+      () => this.models,
+      options.sessionsFilePath
+    );
   }
 
   private async loadOrCreateIdentity(): Promise<void> {
@@ -159,6 +172,10 @@ export class CursorRemoteDaemon {
       this.workspaceService.registerWorkspace(root, true);
     }
     this.models = await discoverAllHostModels();
+    const initialWorkspaces = await this.workspaceService.listWorkspaces();
+    const defaultWsId = initialWorkspaces[0]?.id ?? 'ws-default';
+    const defaultModelId = this.models[0]?.id ?? 'cursor-auto';
+    await this.agentBridge.initializeSessions(defaultWsId, defaultModelId, this.options.importCursorTranscripts !== false);
 
     this.httpServer = http.createServer((req, res) => this.handleHttp(req, res));
     this.wss = new WebSocketServer({ server: this.httpServer, path: '/ws' });
@@ -300,6 +317,12 @@ export class CursorRemoteDaemon {
       sessionToken,
     };
     ws.send(JSON.stringify(accepted));
+    // Immediately push initial snapshots so iOS populates models, workspaces & chats right away.
+    this.sendEncrypted(peer, { type: 'models.snapshot', models: this.models });
+    this.sendEncrypted(peer, { type: 'sessions.snapshot', sessions: this.agentBridge.listSessions() });
+    void this.workspaceService.listWorkspaces().then((wsList) => {
+      this.sendEncrypted(peer, { type: 'workspaces.snapshot', workspaces: wsList });
+    });
   }
 
   private sendEncrypted(peer: PeerState, message: HostRpcMessage): void {
@@ -337,6 +360,50 @@ export class CursorRemoteDaemon {
       case 'sessions.list':
         this.sendEncrypted(peer, { type: 'sessions.snapshot', sessions: this.agentBridge.listSessions(msg.workspaceId) });
         return;
+      case 'sessions.create':
+        this.agentBridge.createSession(msg);
+        this.broadcastEncrypted({ type: 'sessions.snapshot', sessions: this.agentBridge.listSessions() });
+        return;
+      case 'sessions.rename':
+        this.agentBridge.renameSession(msg.sessionId, msg.title);
+        this.broadcastEncrypted({ type: 'sessions.snapshot', sessions: this.agentBridge.listSessions() });
+        return;
+      case 'sessions.pin':
+        this.agentBridge.pinSession(msg.sessionId, msg.pinned);
+        this.broadcastEncrypted({ type: 'sessions.snapshot', sessions: this.agentBridge.listSessions() });
+        return;
+      case 'sessions.delete':
+        this.agentBridge.deleteSession(msg.sessionId);
+        this.broadcastEncrypted({ type: 'sessions.snapshot', sessions: this.agentBridge.listSessions() });
+        return;
+      case 'chat.editMessage': {
+        const workspaces = await this.workspaceService.listWorkspaces();
+        const wsInfo = workspaces.find((w) => w.id === msg.workspaceId) ?? workspaces[0];
+        if (!wsInfo) return;
+        void this.agentBridge.editMessageAndResend(
+          {
+            ...msg,
+            workspaceId: wsInfo.id,
+            workspaceName: wsInfo.name,
+          },
+          {
+            onDelta: (sessionId, messageId, delta) =>
+              this.broadcastEncrypted({ type: 'chat.delta', sessionId, messageId, ...delta }),
+            onTool: (sessionId, messageId, toolCall) =>
+              this.broadcastEncrypted({ type: 'chat.tool', sessionId, messageId, toolCall }),
+            onCompleted: (sessionId, message) =>
+              this.broadcastEncrypted({ type: 'chat.completed', sessionId, message }),
+            onError: (sessionId, error, isRateLimit) =>
+              this.broadcastEncrypted({ type: 'chat.error', sessionId, error, isRateLimit }),
+            onPermissionRequested: (request) =>
+              this.broadcastEncrypted({ type: 'permission.requested', request }),
+            onLiveActivity: (snapshot) =>
+              this.broadcastEncrypted({ type: 'liveActivity.update', snapshot }),
+            onIdeForward: (payload) => this.sendToIdeExtensions(payload),
+          }
+        );
+        return;
+      }
       case 'chat.send': {
         const workspaces = await this.workspaceService.listWorkspaces();
         const wsInfo = workspaces.find((w) => w.id === msg.workspaceId) ?? workspaces[0];

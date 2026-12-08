@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject var store: CursorRemoteStore
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
@@ -20,6 +21,12 @@ struct SettingsView: View {
             }
             .navigationTitle("System & Security")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                        .foregroundStyle(store.accentColor)
+                }
+            }
         }
         .preferredColorScheme(.dark)
     }

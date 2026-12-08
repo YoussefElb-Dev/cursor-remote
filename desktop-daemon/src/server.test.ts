@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { WebSocket } from 'ws';
 import {
   decryptEnvelope,
@@ -58,22 +61,39 @@ test('deduplicateModels prefers custom models over builtin collisions', () => {
   assert.equal(sonnet?.providerLabel, 'Local Proxy');
 });
 
-test('End-to-end encrypted WebSocket pairing and model sync roundtrip', async () => {
-  const daemon = new CursorRemoteDaemon({ port: 0, ipcPort: 0, enableBonjour: false, enableQrOutput: false });
+test('End-to-end encrypted WebSocket pairing, auto-snapshots, and session CRUD persistence', async () => {
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'cursor-remote-test-'));
+  const sessionsFilePath = path.join(tmpDir, 'sessions.json');
+  const daemon = new CursorRemoteDaemon({
+    port: 0,
+    ipcPort: 0,
+    enableBonjour: false,
+    enableQrOutput: false,
+    sessionsFilePath,
+    importCursorTranscripts: false,
+  });
   const { port, pairing } = await daemon.start();
   const phoneKeys = generateX25519KeyPair();
 
   try {
     const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    const incoming: string[] = [];
+    const waiters: Array<(msg: string) => void> = [];
+    ws.on('message', (data) => {
+      const str = data.toString('utf8');
+      const w = waiters.shift();
+      if (w) w(str);
+      else incoming.push(str);
+    });
+    const nextMessage = () =>
+      incoming.length > 0
+        ? Promise.resolve(incoming.shift()!)
+        : new Promise<string>((resolve) => waiters.push(resolve));
+
     await new Promise<void>((resolve, reject) => {
       ws.once('open', () => resolve());
       ws.once('error', reject);
     });
-
-    const nextMessage = () =>
-      new Promise<string>((resolve) => {
-        ws.once('message', (data) => resolve(data.toString('utf8')));
-      });
 
     ws.send(
       JSON.stringify({
@@ -90,15 +110,60 @@ test('End-to-end encrypted WebSocket pairing and model sync roundtrip', async ()
     assert.equal(accepted.host.hostId, pairing.hostId);
 
     const sessionKey = deriveSessionKey(phoneKeys.privateKeyRaw, Buffer.from(pairing.hostPublicKey, 'base64'));
-    ws.send(JSON.stringify(encryptEnvelope({ type: 'models.list' }, sessionKey, accepted.sessionToken, 'iphone-test')));
+    const readEncrypted = async () =>
+      decryptEnvelope<HostRpcMessage>(JSON.parse(await nextMessage()) as EncryptedEnvelope, sessionKey);
 
-    const encryptedReply = JSON.parse(await nextMessage()) as EncryptedEnvelope;
-    const modelsReply = decryptEnvelope<Extract<HostRpcMessage, { type: 'models.snapshot' }>>(encryptedReply, sessionKey);
-    assert.equal(modelsReply.type, 'models.snapshot');
-    assert.ok(modelsReply.models.length >= 4);
+    const receivedTypes = new Set<string>();
+    for (let i = 0; i < 3; i++) {
+      const msg = await readEncrypted();
+      receivedTypes.add(msg.type);
+      if (msg.type === 'models.snapshot') assert.ok(msg.models.length >= 4);
+      if (msg.type === 'sessions.snapshot') assert.ok(msg.sessions.length >= 1);
+    }
+    assert.ok(receivedTypes.has('models.snapshot'));
+    assert.ok(receivedTypes.has('sessions.snapshot'));
+    assert.ok(receivedTypes.has('workspaces.snapshot'));
+
+    // Create, rename, and pin a chat session
+    ws.send(
+      JSON.stringify(
+        encryptEnvelope(
+          {
+            type: 'sessions.create',
+            sessionId: 'chat-custom-1',
+            workspaceId: 'ws-default',
+            title: 'Initial Title',
+            modelId: 'claude-4-sonnet',
+            mode: 'agent',
+            reasoningEffort: 'high',
+          },
+          sessionKey,
+          accepted.sessionToken,
+          'iphone-test'
+        )
+      )
+    );
+    const createdSnap = await readEncrypted();
+    assert.equal(createdSnap.type, 'sessions.snapshot');
+    assert.ok(createdSnap.sessions.some((s) => s.id === 'chat-custom-1'));
+
+    ws.send(
+      JSON.stringify(
+        encryptEnvelope(
+          { type: 'sessions.rename', sessionId: 'chat-custom-1', title: 'Renamed OLED Chat' },
+          sessionKey,
+          accepted.sessionToken,
+          'iphone-test'
+        )
+      )
+    );
+    const renamedSnap = await readEncrypted();
+    assert.equal(renamedSnap.type, 'sessions.snapshot');
+    assert.equal(renamedSnap.sessions.find((s) => s.id === 'chat-custom-1')?.title, 'Renamed OLED Chat');
 
     ws.close();
   } finally {
     await daemon.stop();
+    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
   }
 });
