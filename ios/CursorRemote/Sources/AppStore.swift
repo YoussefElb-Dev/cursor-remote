@@ -62,6 +62,7 @@ final class CursorRemoteStore: ObservableObject {
 
     @Published var liveSnapshots: [LiveActivitySnapshot] = []
     @Published var tasksCompletedCount: Int = 18
+    @Published var avgApprovalSeconds: Double = 1.8
     @Published var composerText: String = ""
     @Published var pendingAttachments: [MessageAttachment] = []
     @Published var mentionedPaths: [String] = []

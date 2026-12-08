@@ -79,28 +79,39 @@ struct MarkdownRendererView: View {
     }
 
     private func codeBlockView(_ segment: MarkdownSegment) -> some View {
+        CodeBlockView(language: segment.language, code: segment.content, accentColor: accentColor)
+    }
+}
+
+struct CodeBlockView: View {
+    let language: String
+    let code: String
+    let accentColor: Color
+    @State private var copied = false
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(segment.language.isEmpty ? "code" : segment.language.lowercased())
+                Text(language.isEmpty ? "code" : language.lowercased())
                     .font(.system(size: 11.5, weight: .medium, design: .monospaced))
                     .foregroundStyle(OLEDTheme.textSecondary)
                 Spacer()
                 Button {
-                    UIPasteboard.general.string = segment.content
-                    copiedId = segment.id
+                    UIPasteboard.general.string = code
+                    copied = true
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     Task {
                         try? await Task.sleep(nanoseconds: 1_500_000_000)
-                        if copiedId == segment.id { copiedId = nil }
+                        copied = false
                     }
                 } label: {
                     HStack(spacing: 4) {
-                        Image(systemName: copiedId == segment.id ? "checkmark" : "doc.on.doc")
+                        Image(systemName: copied ? "checkmark" : "doc.on.doc")
                             .font(.system(size: 11))
-                        Text(copiedId == segment.id ? "Copied" : "Copy")
+                        Text(copied ? "Copied" : "Copy")
                             .font(.system(size: 11.5, weight: .medium))
                     }
-                    .foregroundStyle(copiedId == segment.id ? accentColor : OLEDTheme.textSecondary)
+                    .foregroundStyle(copied ? accentColor : OLEDTheme.textSecondary)
                 }
                 .buttonStyle(.plain)
             }
@@ -109,7 +120,7 @@ struct MarkdownRendererView: View {
             .background(OLEDTheme.surfaceElevated)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                Text(segment.content)
+                Text(code)
                     .font(.system(size: 13, design: .monospaced))
                     .foregroundStyle(Color(red: 224 / 255, green: 232 / 255, blue: 245 / 255))
                     .lineSpacing(3.5)
