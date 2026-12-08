@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -31,18 +32,32 @@ export class AgentBridge {
   private sessions = new Map<string, ChatSession>();
   private activeControllers = new Map<string, AbortController>();
   private steeringQueues = new Map<string, string[]>();
+  private transcriptMtimes = new Map<string, number>();
+  private deletedSessionIds = new Set<string>();
   private sessionsFilePath: string;
+  private cursorProjectsDir: string;
+  private watchTimer?: NodeJS.Timeout;
+  private fsWatcher?: fsSync.FSWatcher;
+  private debounceTimer?: NodeJS.Timeout;
+  private isSyncingTranscripts = false;
+  private defaultWorkspaceId = 'ws-default';
+  private defaultModelId = 'cursor-auto';
 
   constructor(
     private workspaceService: WorkspaceService,
     private permissionManager: PermissionManager,
     private getModels: () => ModelDescriptor[],
-    sessionsFilePath?: string
+    sessionsFilePath?: string,
+    cursorProjectsDir?: string
   ) {
     this.sessionsFilePath = sessionsFilePath ?? path.join(os.homedir(), '.cursor-remote', 'sessions.json');
+    this.cursorProjectsDir = cursorProjectsDir ?? path.join(os.homedir(), '.cursor', 'projects');
   }
 
   public async initializeSessions(defaultWorkspaceId: string, defaultModelId: string, importCursorTranscripts = true): Promise<void> {
+    this.defaultWorkspaceId = defaultWorkspaceId;
+    this.defaultModelId = defaultModelId;
+
     try {
       const raw = await fs.readFile(this.sessionsFilePath, 'utf8');
       const parsed = JSON.parse(raw) as ChatSession[];
@@ -61,7 +76,7 @@ export class AgentBridge {
     }
 
     if (importCursorTranscripts) {
-      await this.importCursorAgentTranscripts(defaultWorkspaceId, defaultModelId);
+      await this.syncCursorAgentTranscripts(defaultWorkspaceId, defaultModelId);
     }
 
     if (this.sessions.size === 0) {
@@ -87,15 +102,84 @@ export class AgentBridge {
     }
   }
 
-  private async importCursorAgentTranscripts(defaultWorkspaceId: string, defaultModelId: string): Promise<void> {
-    const projectsDir = path.join(os.homedir(), '.cursor', 'projects');
+  public startTranscriptWatcher(
+    defaultWorkspaceId: string,
+    defaultModelId: string,
+    onSessionsChanged: (sessions: ChatSession[]) => void,
+    intervalMs = 2500
+  ): void {
+    this.stopTranscriptWatcher();
+    this.defaultWorkspaceId = defaultWorkspaceId;
+    this.defaultModelId = defaultModelId;
+
+    const runSync = async () => {
+      if (this.isSyncingTranscripts) return;
+      this.isSyncingTranscripts = true;
+      try {
+        const changed = await this.syncCursorAgentTranscripts(this.defaultWorkspaceId, this.defaultModelId);
+        if (changed) {
+          onSessionsChanged(this.listSessions());
+        }
+      } finally {
+        this.isSyncingTranscripts = false;
+      }
+    };
+
+    // Best-effort instant filesystem watcher on Windows/macOS
     try {
-      const projectEntries = await fs.readdir(projectsDir, { withFileTypes: true });
-      const candidates: Array<{ filePath: string; mtimeMs: number; sessionId: string }> = [];
+      if (fsSync.existsSync(this.cursorProjectsDir)) {
+        this.fsWatcher = fsSync.watch(this.cursorProjectsDir, { recursive: true }, (_event, filename) => {
+          if (filename && !filename.endsWith('.jsonl') && !filename.includes('agent-transcripts')) return;
+          if (this.debounceTimer) clearTimeout(this.debounceTimer);
+          this.debounceTimer = setTimeout(() => {
+            void runSync();
+          }, 350);
+        });
+        this.fsWatcher.on('error', () => {
+          // Polling timer keeps sync alive if recursive watch fails.
+        });
+      }
+    } catch {
+      // Recursive fs.watch not supported on some platforms; polling handles it.
+    }
+
+    this.watchTimer = setInterval(() => {
+      void runSync();
+    }, intervalMs);
+    this.watchTimer.unref();
+  }
+
+  public stopTranscriptWatcher(): void {
+    if (this.debounceTimer) {
+      clearTimeout(this.debounceTimer);
+      this.debounceTimer = undefined;
+    }
+    if (this.watchTimer) {
+      clearInterval(this.watchTimer);
+      this.watchTimer = undefined;
+    }
+    if (this.fsWatcher) {
+      try {
+        this.fsWatcher.close();
+      } catch {
+        // Ignore close error.
+      }
+      this.fsWatcher = undefined;
+    }
+  }
+
+  public async syncCursorAgentTranscripts(
+    defaultWorkspaceId = this.defaultWorkspaceId,
+    defaultModelId = this.defaultModelId
+  ): Promise<boolean> {
+    let changed = false;
+    try {
+      const projectEntries = await fs.readdir(this.cursorProjectsDir, { withFileTypes: true });
+      const candidates: Array<{ filePath: string; mtimeMs: number; size: number; sessionId: string }> = [];
 
       for (const proj of projectEntries) {
         if (!proj.isDirectory()) continue;
-        const transcriptsDir = path.join(projectsDir, proj.name, 'agent-transcripts');
+        const transcriptsDir = path.join(this.cursorProjectsDir, proj.name, 'agent-transcripts');
         try {
           const files = await fs.readdir(transcriptsDir, { withFileTypes: true });
           for (const f of files) {
@@ -103,13 +187,23 @@ export class AgentBridge {
               const full = path.join(transcriptsDir, f.name);
               const stat = await fs.stat(full).catch(() => null);
               if (stat) {
-                candidates.push({ filePath: full, mtimeMs: stat.mtimeMs, sessionId: `cursor-${f.name.replace(/\.jsonl$/, '')}` });
+                candidates.push({
+                  filePath: full,
+                  mtimeMs: stat.mtimeMs,
+                  size: stat.size,
+                  sessionId: `cursor-${f.name.replace(/\.jsonl$/, '')}`,
+                });
               }
             } else if (f.isDirectory()) {
               const nested = path.join(transcriptsDir, f.name, `${f.name}.jsonl`);
               const stat = await fs.stat(nested).catch(() => null);
               if (stat) {
-                candidates.push({ filePath: nested, mtimeMs: stat.mtimeMs, sessionId: `cursor-${f.name}` });
+                candidates.push({
+                  filePath: nested,
+                  mtimeMs: stat.mtimeMs,
+                  size: stat.size,
+                  sessionId: `cursor-${f.name}`,
+                });
               }
             }
           }
@@ -119,16 +213,49 @@ export class AgentBridge {
       }
 
       candidates.sort((a, b) => b.mtimeMs - a.mtimeMs);
-      for (const item of candidates.slice(0, 10)) {
-        if (this.sessions.has(item.sessionId)) continue;
-        const imported = await this.parseTranscriptFile(item.filePath, item.sessionId, defaultWorkspaceId, defaultModelId, item.mtimeMs);
-        if (imported && imported.messages.length > 0) {
-          this.sessions.set(imported.id, imported);
+      for (const item of candidates.slice(0, 20)) {
+        if (this.deletedSessionIds.has(item.sessionId)) continue;
+        if (this.activeControllers.has(item.sessionId)) continue;
+
+        const fingerprint = Math.round(item.mtimeMs) + item.size;
+        const existing = this.sessions.get(item.sessionId);
+        if (existing && this.transcriptMtimes.get(item.sessionId) === fingerprint) {
+          continue;
         }
+
+        const parsed = await this.parseTranscriptFile(
+          item.filePath,
+          item.sessionId,
+          existing?.workspaceId ?? defaultWorkspaceId,
+          existing?.modelId ?? defaultModelId,
+          item.mtimeMs
+        );
+        if (!parsed || parsed.messages.length === 0) continue;
+
+        if (existing) {
+          const prevSignature = existing.messages.map((m) => `${m.role}:${m.content.length}`).join('|');
+          const nextSignature = parsed.messages.map((m) => `${m.role}:${m.content.length}`).join('|');
+          this.transcriptMtimes.set(item.sessionId, fingerprint);
+          if (prevSignature === nextSignature) continue;
+          existing.messages = parsed.messages;
+          existing.updatedAt = parsed.updatedAt;
+          existing.contextTokensUsed = parsed.contextTokensUsed;
+          existing.status = 'completed';
+          changed = true;
+        } else {
+          this.sessions.set(parsed.id, parsed);
+          this.transcriptMtimes.set(item.sessionId, fingerprint);
+          changed = true;
+        }
+      }
+
+      if (changed) {
+        await this.persistSessions();
       }
     } catch {
       // Cursor projects directory not present on host.
     }
+    return changed;
   }
 
   private async parseTranscriptFile(
@@ -140,8 +267,9 @@ export class AgentBridge {
   ): Promise<ChatSession | null> {
     try {
       const text = await fs.readFile(filePath, 'utf8');
-      const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0).slice(-30);
+      const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0).slice(-40);
       const messages: ChatMessage[] = [];
+      let msgIndex = 0;
       for (const line of lines) {
         try {
           const parsed = JSON.parse(line) as {
@@ -165,10 +293,10 @@ export class AgentBridge {
           content = content.replace(/<user_query>|<\/user_query>/g, '').trim();
           if (!content) continue;
           messages.push({
-            id: crypto.randomUUID(),
+            id: `${sessionId}-m-${msgIndex++}`,
             sessionId,
             role,
-            content: content.slice(0, 4000),
+            content: content.slice(0, 6000),
             modelId,
             mode: 'agent',
             createdAt: new Date(mtimeMs).toISOString(),
@@ -180,7 +308,7 @@ export class AgentBridge {
       }
       if (messages.length === 0) return null;
       const firstUser = messages.find((m) => m.role === 'user')?.content ?? 'Cursor Chat';
-      const cleanTitle = firstUser.replace(/\s+/g, ' ').trim().slice(0, 46) || 'Cursor Chat';
+      const cleanTitle = firstUser.replace(/\s+/g, ' ').trim().slice(0, 48) || 'Cursor Chat';
       return {
         id: sessionId,
         workspaceId,
@@ -247,6 +375,7 @@ export class AgentBridge {
       isPinned: false,
       messages: [],
     };
+    this.deletedSessionIds.delete(created.id);
     this.sessions.set(created.id, created);
     void this.persistSessions();
     return created;
@@ -273,6 +402,7 @@ export class AgentBridge {
 
   public deleteSession(sessionId: string): boolean {
     this.abortSession(sessionId);
+    this.deletedSessionIds.add(sessionId);
     const deleted = this.sessions.delete(sessionId);
     if (deleted) void this.persistSessions();
     return deleted;

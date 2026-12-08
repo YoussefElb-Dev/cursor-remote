@@ -48,6 +48,8 @@ export interface DaemonOptions {
   enableQrOutput?: boolean;
   sessionsFilePath?: string;
   importCursorTranscripts?: boolean;
+  cursorProjectsDir?: string;
+  transcriptWatchIntervalMs?: number;
 }
 
 function getLocalIPv4Addresses(): string[] {
@@ -93,7 +95,8 @@ export class CursorRemoteDaemon {
       this.workspaceService,
       this.permissionManager,
       () => this.models,
-      options.sessionsFilePath
+      options.sessionsFilePath,
+      options.cursorProjectsDir
     );
   }
 
@@ -176,6 +179,16 @@ export class CursorRemoteDaemon {
     const defaultWsId = initialWorkspaces[0]?.id ?? 'ws-default';
     const defaultModelId = this.models[0]?.id ?? 'cursor-auto';
     await this.agentBridge.initializeSessions(defaultWsId, defaultModelId, this.options.importCursorTranscripts !== false);
+    if (this.options.importCursorTranscripts !== false) {
+      this.agentBridge.startTranscriptWatcher(
+        defaultWsId,
+        defaultModelId,
+        (sessions) => {
+          this.broadcastEncrypted({ type: 'sessions.snapshot', sessions });
+        },
+        this.options.transcriptWatchIntervalMs ?? 2500
+      );
+    }
 
     this.httpServer = http.createServer((req, res) => this.handleHttp(req, res));
     this.wss = new WebSocketServer({ server: this.httpServer, path: '/ws' });
@@ -221,6 +234,7 @@ export class CursorRemoteDaemon {
   }
 
   public async stop(): Promise<void> {
+    this.agentBridge.stopTranscriptWatcher();
     this.relaySocket?.close();
     this.bonjour?.unpublishAll();
     this.bonjour?.destroy();
@@ -358,6 +372,9 @@ export class CursorRemoteDaemon {
         this.sendEncrypted(peer, { type: 'workspaces.snapshot', workspaces: await this.workspaceService.listWorkspaces() });
         return;
       case 'sessions.list':
+        if (this.options.importCursorTranscripts !== false) {
+          await this.agentBridge.syncCursorAgentTranscripts();
+        }
         this.sendEncrypted(peer, { type: 'sessions.snapshot', sessions: this.agentBridge.listSessions(msg.workspaceId) });
         return;
       case 'sessions.create':

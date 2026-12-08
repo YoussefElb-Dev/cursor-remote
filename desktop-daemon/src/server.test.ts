@@ -167,3 +167,98 @@ test('End-to-end encrypted WebSocket pairing, auto-snapshots, and session CRUD p
     await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
   }
 });
+
+test('Live Cursor transcript watcher pushes future desktop chats and appended turns to paired iPhone', async () => {
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'cursor-remote-watch-'));
+  const sessionsFilePath = path.join(tmpDir, 'sessions.json');
+  const cursorProjectsDir = path.join(tmpDir, 'cursor-projects');
+  const transcriptsDir = path.join(cursorProjectsDir, 'demo-project', 'agent-transcripts');
+  await fs.mkdir(transcriptsDir, { recursive: true });
+
+  const daemon = new CursorRemoteDaemon({
+    port: 0,
+    ipcPort: 0,
+    enableBonjour: false,
+    enableQrOutput: false,
+    sessionsFilePath,
+    cursorProjectsDir,
+    importCursorTranscripts: true,
+    transcriptWatchIntervalMs: 120,
+  });
+  const { port, pairing } = await daemon.start();
+  const phoneKeys = generateX25519KeyPair();
+
+  try {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    const incoming: string[] = [];
+    const waiters: Array<(msg: string) => void> = [];
+    ws.on('message', (data) => {
+      const str = data.toString('utf8');
+      const w = waiters.shift();
+      if (w) w(str);
+      else incoming.push(str);
+    });
+    const nextMessage = () =>
+      incoming.length > 0
+        ? Promise.resolve(incoming.shift()!)
+        : new Promise<string>((resolve) => waiters.push(resolve));
+
+    await new Promise<void>((resolve, reject) => {
+      ws.once('open', () => resolve());
+      ws.once('error', reject);
+    });
+
+    ws.send(
+      JSON.stringify({
+        type: 'pair.complete',
+        deviceId: 'iphone-watch-test',
+        deviceName: 'iPhone 16 Pro',
+        clientPublicKey: phoneKeys.publicKeyBase64,
+        pairingCode: pairing.pairingCode,
+      })
+    );
+
+    const accepted = JSON.parse(await nextMessage()) as Extract<HostRpcMessage, { type: 'pair.accepted' }>;
+    const sessionKey = deriveSessionKey(phoneKeys.privateKeyRaw, Buffer.from(pairing.hostPublicKey, 'base64'));
+    const readEncrypted = async () =>
+      decryptEnvelope<HostRpcMessage>(JSON.parse(await nextMessage()) as EncryptedEnvelope, sessionKey);
+
+    // Drain the 3 initial snapshots
+    await readEncrypted();
+    await readEncrypted();
+    await readEncrypted();
+
+    // Now simulate a FUTURE Cursor chat created on desktop while paired
+    const transcriptPath = path.join(transcriptsDir, 'future-session-99.jsonl');
+    await fs.writeFile(
+      transcriptPath,
+      JSON.stringify({ role: 'user', content: '<user_query>Build live sync watcher</user_query>' }) + '\n' +
+        JSON.stringify({ role: 'assistant', content: 'Watcher added!' }) + '\n',
+      'utf8'
+    );
+
+    const pushedCreate = await readEncrypted();
+    assert.equal(pushedCreate.type, 'sessions.snapshot');
+    const syncedChat = pushedCreate.sessions.find((s) => s.id === 'cursor-future-session-99');
+    assert.ok(syncedChat, 'Expected future desktop Cursor chat to push live');
+    assert.equal(syncedChat?.messages.length, 2);
+
+    // Append a follow-up turn on desktop and verify it pushes live too
+    await fs.appendFile(
+      transcriptPath,
+      JSON.stringify({ role: 'user', content: 'Does follow-up sync too?' }) + '\n' +
+        JSON.stringify({ role: 'assistant', content: 'Yes, automatically!' }) + '\n',
+      'utf8'
+    );
+
+    const pushedUpdate = await readEncrypted();
+    assert.equal(pushedUpdate.type, 'sessions.snapshot');
+    const updatedChat = pushedUpdate.sessions.find((s) => s.id === 'cursor-future-session-99');
+    assert.equal(updatedChat?.messages.length, 4);
+
+    ws.close();
+  } finally {
+    await daemon.stop();
+    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+  }
+});
