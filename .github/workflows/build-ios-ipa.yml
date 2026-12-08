@@ -47,12 +47,23 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             AD_HOC_CODE_SIGNING_ALLOWED=NO
 
-      - name: Package CursorRemote-unsigned.ipa
+      - name: Package & Verify CursorRemote-unsigned.ipa
         if: ${{ inputs.signed != true }}
         working-directory: ios
         run: |
           mkdir -p build/ipa/Payload
           cp -R build/CursorRemote.xcarchive/Products/Applications/CursorRemote.app build/ipa/Payload/
+          python3 - <<'PY'
+          import plistlib, pathlib
+          app = pathlib.Path('build/ipa/Payload/CursorRemote.app')
+          main_plist = plistlib.loads((app / 'Info.plist').read_bytes())
+          widget_plist = plistlib.loads((app / 'PlugIns/CursorRemoteWidgets.appex/Info.plist').read_bytes())
+          share_plist = plistlib.loads((app / 'PlugIns/CursorRemoteShare.appex/Info.plist').read_bytes())
+          assert main_plist.get('NSSupportsLiveActivities') is True, 'Missing NSSupportsLiveActivities in main Info.plist'
+          assert widget_plist.get('NSExtension', {}).get('NSExtensionPointIdentifier') == 'com.apple.widgetkit-extension', f'Invalid widget NSExtension: {widget_plist}'
+          assert share_plist.get('NSExtension', {}).get('NSExtensionPointIdentifier') == 'com.apple.share-services', f'Invalid share NSExtension: {share_plist}'
+          print('Verified Info.plist keys for main app, WidgetKit extension, and Share extension.')
+          PY
           cd build/ipa
           zip -qry ../CursorRemote-unsigned.ipa Payload
           ls -lh ../CursorRemote-unsigned.ipa

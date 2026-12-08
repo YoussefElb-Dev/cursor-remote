@@ -8,11 +8,13 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
+    DEVELOPMENT_LANGUAGE: en
     MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "1"
     IPHONEOS_DEPLOYMENT_TARGET: "17.0"
     TARGETED_DEVICE_FAMILY: "1,2"
     ENABLE_USER_SCRIPT_SANDBOXING: "NO"
+    GENERATE_INFOPLIST_FILE: NO
 targets:
   CursorRemote:
     type: application
@@ -23,8 +25,6 @@ targets:
       - path: CursorRemote/Sources
       - path: CursorRemote/Resources
       - path: CursorRemote/PrivacyInfo.xcprivacy
-    info:
-      path: CursorRemote/Info.plist
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.cursorremote.app
@@ -46,8 +46,6 @@ targets:
       - path: CursorRemoteWidgets
         excludes:
           - Info.plist
-    info:
-      path: CursorRemoteWidgets/Info.plist
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.cursorremote.app.widgets
@@ -61,8 +59,6 @@ targets:
       - path: CursorRemoteShare
         excludes:
           - Info.plist
-    info:
-      path: CursorRemoteShare/Info.plist
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.cursorremote.app.share
