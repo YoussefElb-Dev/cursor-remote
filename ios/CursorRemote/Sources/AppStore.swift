@@ -114,13 +114,6 @@ final class CursorRemoteStore: ObservableObject {
     }
 
     init() {
-        if let savedAccent = UserDefaults.standard.string(forKey: "cursor_remote_accent"),
-           let preset = AccentPreset(rawValue: savedAccent) {
-            self.accentPreset = preset
-        }
-        self.biometricLockEnabled = UserDefaults.standard.bool(forKey: "cursor_remote_bio_lock")
-        self.isAppLocked = self.biometricLockEnabled
-
         let demoHost = HostInfo(
             hostId: "demo-host-01",
             hostName: "Youssef-Workstation",
@@ -136,6 +129,14 @@ final class CursorRemoteStore: ObservableObject {
         )
         self.activeHost = demoHost
         self.hosts = [demoHost]
+
+        if let savedAccent = UserDefaults.standard.string(forKey: "cursor_remote_accent"),
+           let preset = AccentPreset(rawValue: savedAccent) {
+            self.accentPreset = preset
+        }
+        let bioEnabled = UserDefaults.standard.bool(forKey: "cursor_remote_bio_lock")
+        self.biometricLockEnabled = bioEnabled
+        self.isAppLocked = bioEnabled
 
         seedDemoWorkspace()
         wireConnectionCallbacks()
