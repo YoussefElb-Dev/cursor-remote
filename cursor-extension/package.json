@@ -1,0 +1,37 @@
+{
+  "name": "cursor-remote-ide-bridge",
+  "displayName": "Cursor Remote IDE Bridge",
+  "description": "Bridges active Cursor IDE windows, open tabs, diagnostics, terminals, and commands to the Cursor Remote Desktop Companion & iOS app.",
+  "version": "1.0.0",
+  "publisher": "cursor-remote",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": ["Other"],
+  "activationEvents": ["onStartupFinished"],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "cursorRemote.showPairing",
+        "title": "Cursor Remote: Show Pairing Code & QR"
+      },
+      {
+        "command": "cursorRemote.reconnect",
+        "title": "Cursor Remote: Reconnect to Desktop Companion"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/vscode": "^1.90.0",
+    "@types/ws": "^8.5.13",
+    "typescript": "^5.7.2"
+  }
+}

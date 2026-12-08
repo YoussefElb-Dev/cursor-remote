@@ -1,0 +1,26 @@
+{
+  "name": "@cursor-remote/desktop-daemon",
+  "version": "1.0.0",
+  "type": "module",
+  "bin": {
+    "cursor-remote-daemon": "./dist/server.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsx src/server.ts",
+    "start": "node dist/server.js",
+    "test": "npm run build && node --test dist/server.test.js"
+  },
+  "dependencies": {
+    "@cursor-remote/protocol": "*",
+    "bonjour-service": "^1.2.1",
+    "qrcode-terminal": "^0.12.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/ws": "^8.5.13",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}

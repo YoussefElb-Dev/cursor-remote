@@ -1,0 +1,16 @@
+node_modules/
+dist/
+build/
+.DS_Store
+*.log
+.env
+.env.local
+*.vsix
+ios/CursorRemote.xcodeproj/
+ios/DerivedData/
+ios/.build/
+*.xcarchive
+*.mobileprovision
+*.p12
+*.cer
+assets/brand/manifest.json

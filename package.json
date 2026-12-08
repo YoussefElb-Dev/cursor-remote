@@ -1,0 +1,18 @@
+{
+  "name": "cursor-remote-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Cursor Remote — OLED Native iOS App, Hybrid Desktop Companion Daemon, Cursor IDE Extension, and Zero-Knowledge E2EE Relay",
+  "workspaces": [
+    "shared/protocol",
+    "desktop-daemon",
+    "relay-server",
+    "cursor-extension"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "dev:daemon": "npm run dev --workspace=desktop-daemon",
+    "dev:relay": "npm run dev --workspace=relay-server"
+  }
+}

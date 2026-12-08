@@ -1,0 +1,79 @@
+name: CursorRemote
+options:
+  bundleIdPrefix: com.cursorremote
+  deploymentTarget:
+    iOS: "17.0"
+  xcodeVersion: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    ENABLE_USER_SCRIPT_SANDBOXING: "NO"
+targets:
+  CursorRemote:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: Shared
+      - path: CursorRemote/Sources
+      - path: CursorRemote/Resources
+      - path: CursorRemote/PrivacyInfo.xcprivacy
+    info:
+      path: CursorRemote/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.cursorremote.app
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        INFOPLIST_FILE: CursorRemote/Info.plist
+        SUPPORTS_LIVE_ACTIVITIES: YES
+    dependencies:
+      - target: CursorRemoteWidgets
+        embed: true
+      - target: CursorRemoteShare
+        embed: true
+  CursorRemoteWidgets:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: Shared
+      - path: CursorRemoteWidgets
+        excludes:
+          - Info.plist
+    info:
+      path: CursorRemoteWidgets/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.cursorremote.app.widgets
+        INFOPLIST_FILE: CursorRemoteWidgets/Info.plist
+        SKIP_INSTALL: YES
+  CursorRemoteShare:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: CursorRemoteShare
+        excludes:
+          - Info.plist
+    info:
+      path: CursorRemoteShare/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.cursorremote.app.share
+        INFOPLIST_FILE: CursorRemoteShare/Info.plist
+        SKIP_INSTALL: YES
+schemes:
+  CursorRemote:
+    build:
+      targets:
+        CursorRemote: all
+        CursorRemoteWidgets: all
+        CursorRemoteShare: all
+    archive:
+      config: Release

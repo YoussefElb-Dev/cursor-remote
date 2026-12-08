@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>$(DEVELOPMENT_LANGUAGE)</string>
+  <key>CFBundleDisplayName</key>
+  <string>Cursor Remote</string>
+  <key>CFBundleExecutable</key>
+  <string>$(EXECUTABLE_NAME)</string>
+  <key>CFBundleIdentifier</key>
+  <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundleName</key>
+  <string>$(PRODUCT_NAME)</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>1.0.0</string>
+  <key>CFBundleVersion</key>
+  <string>1</string>
+  <key>LSRequiresIPhoneOS</key>
+  <true/>
+  <key>NSSupportsLiveActivities</key>
+  <true/>
+  <key>NSSupportsLiveActivitiesFrequentUpdates</key>
+  <true/>
+  <key>UIUserInterfaceStyle</key>
+  <string>Dark</string>
+  <key>UILaunchScreen</key>
+  <dict>
+    <key>UIColorName</key>
+    <string>LaunchBlack</string>
+  </dict>
+  <key>UIApplicationSceneManifest</key>
+  <dict>
+    <key>UIApplicationSupportsMultipleScenes</key>
+    <false/>
+  </dict>
+  <key>UISupportedInterfaceOrientations</key>
+  <array>
+    <string>UIInterfaceOrientationPortrait</string>
+    <string>UIInterfaceOrientationLandscapeLeft</string>
+    <string>UIInterfaceOrientationLandscapeRight</string>
+  </array>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Cursor Remote uses your microphone to transcribe voice prompts sent to your desktop IDE.</string>
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>Cursor Remote transcribes your spoken instructions on-device so you can control Cursor hands-free.</string>
+  <key>NSCameraUsageDescription</key>
+  <string>Cursor Remote uses the camera to scan Desktop Companion QR pairing codes, whiteboards, and error screens.</string>
+  <key>NSPhotoLibraryUsageDescription</key>
+  <string>Cursor Remote lets you attach screenshots and UI mockups directly to your IDE agent session.</string>
+  <key>NSFaceIDUsageDescription</key>
+  <string>Cursor Remote uses Face ID to lock your sessions and protect high-risk shell and git approvals.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Cursor Remote discovers and connects directly to your Cursor Desktop Companion over local Wi-Fi.</string>
+  <key>NSBonjourServices</key>
+  <array>
+    <string>_cursorremote._tcp</string>
+  </array>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>com.cursorremote.app</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>cursorremote</string>
+      </array>
+    </dict>
+  </array>
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsLocalNetworking</key>
+    <true/>
+  </dict>
+</dict>
+</plist>

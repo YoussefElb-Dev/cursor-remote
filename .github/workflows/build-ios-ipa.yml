@@ -1,0 +1,104 @@
+name: Build Cursor Remote iOS IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      signed:
+        description: 'Build signed IPA using Apple signing secrets (false = unsigned sideloadable IPA)'
+        required: false
+        default: 'false'
+        type: boolean
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 16
+        run: |
+          sudo xcode-select -s /Applications/Xcode_16.2.app/Contents/Developer 2>/dev/null || sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project from ios/project.yml
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build unsigned iOS archive
+        if: ${{ inputs.signed != true }}
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project CursorRemote.xcodeproj \
+            -scheme CursorRemote \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/CursorRemote.xcarchive \
+            archive \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO
+
+      - name: Package CursorRemote-unsigned.ipa
+        if: ${{ inputs.signed != true }}
+        working-directory: ios
+        run: |
+          mkdir -p build/ipa/Payload
+          cp -R build/CursorRemote.xcarchive/Products/Applications/CursorRemote.app build/ipa/Payload/
+          cd build/ipa
+          zip -qry ../CursorRemote-unsigned.ipa Payload
+          ls -lh ../CursorRemote-unsigned.ipa
+
+      - name: Upload unsigned IPA artifact
+        if: ${{ inputs.signed != true }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: CursorRemote-unsigned-ipa
+          path: ios/build/CursorRemote-unsigned.ipa
+          retention-days: 30
+
+      - name: Build signed IPA (when Apple secrets are configured)
+        if: ${{ inputs.signed == true }}
+        working-directory: ios
+        env:
+          APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          APPLE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
+          APPLE_WIDGET_PROFILE_BASE64: ${{ secrets.APPLE_WIDGET_PROFILE_BASE64 }}
+          APPLE_SHARE_PROFILE_BASE64: ${{ secrets.APPLE_SHARE_PROFILE_BASE64 }}
+        run: |
+          if [ -z "$APPLE_CERT_P12_BASE64" ] || [ -z "$APPLE_PROVISIONING_PROFILE_BASE64" ]; then
+            echo "Missing required Apple signing secrets. Re-run with signed=false for unsigned IPA."
+            exit 1
+          fi
+          KEYCHAIN_PATH=$RUNNER_TEMP/app-signing.keychain-db
+          security create-keychain -p "ci-temp-pass" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "ci-temp-pass" "$KEYCHAIN_PATH"
+          echo "$APPLE_CERT_P12_BASE64" | base64 --decode > $RUNNER_TEMP/cert.p12
+          security import $RUNNER_TEMP/cert.p12 -P "$APPLE_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH"
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          echo "$APPLE_PROVISIONING_PROFILE_BASE64" | base64 --decode > ~/Library/MobileDevice/Provisioning\ Profiles/app.mobileprovision
+          if [ -n "$APPLE_WIDGET_PROFILE_BASE64" ]; then echo "$APPLE_WIDGET_PROFILE_BASE64" | base64 --decode > ~/Library/MobileDevice/Provisioning\ Profiles/widget.mobileprovision; fi
+          if [ -n "$APPLE_SHARE_PROFILE_BASE64" ]; then echo "$APPLE_SHARE_PROFILE_BASE64" | base64 --decode > ~/Library/MobileDevice/Provisioning\ Profiles/share.mobileprovision; fi
+          xcodebuild -project CursorRemote.xcodeproj -scheme CursorRemote -configuration Release -destination 'generic/platform=iOS' -archivePath build/CursorRemote.xcarchive archive
+          mkdir -p build/ipa/Payload
+          cp -R build/CursorRemote.xcarchive/Products/Applications/CursorRemote.app build/ipa/Payload/
+          cd build/ipa && zip -qry ../CursorRemote-signed.ipa Payload
+
+      - name: Upload signed IPA artifact
+        if: ${{ inputs.signed == true }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: CursorRemote-signed-ipa
+          path: ios/build/CursorRemote-signed.ipa
+          retention-days: 30
