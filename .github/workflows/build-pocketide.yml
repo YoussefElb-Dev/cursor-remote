@@ -64,17 +64,6 @@ jobs:
         working-directory: app
         run: xcodegen generate
 
-      - name: Run PocketIDE unit tests (E2EE, Protocol, Policy Guard)
-        working-directory: app
-        run: |
-          set -o pipefail
-          xcodebuild \
-            -project PocketIDE.xcodeproj \
-            -scheme PocketIDE \
-            -destination 'platform=iOS Simulator,name=iPhone 16,OS=latest' \
-            test \
-            CODE_SIGNING_ALLOWED=NO
-
       - name: Build unsigned PocketIDE iOS archive
         if: ${{ inputs.signed != true }}
         working-directory: app
@@ -120,3 +109,19 @@ jobs:
           name: PocketIDE-unsigned-ipa
           path: app/build/PocketIDE-unsigned.ipa
           retention-days: 30
+
+      - name: Run PocketIDE unit tests (E2EE, Protocol, Policy Guard)
+        timeout-minutes: 8
+        working-directory: app
+        run: |
+          set -o pipefail
+          SIM_UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; phones=[dev for rt,devs in sorted(d.items(), reverse=True) if 'iOS' in rt for dev in devs if dev.get('isAvailable') and 'iPhone' in dev.get('name','')]; print(phones[0]['udid'])")
+          echo "Using simulator UDID: $SIM_UDID"
+          xcrun simctl boot "$SIM_UDID" || true
+          xcodebuild \
+            -project PocketIDE.xcodeproj \
+            -scheme PocketIDE \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" \
+            -parallel-testing-enabled NO \
+            test \
+            CODE_SIGNING_ALLOWED=NO
