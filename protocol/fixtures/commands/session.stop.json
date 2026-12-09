@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "sid": "s_42",
+  "seq": 0,
+  "type": "session.stop",
+  "ts_origin": 1765245010000,
+  "idempotency_key": "cmd-0002-session-stop",
+  "payload": {
+    "force": false,
+    "reason": "User tapped stop on iPhone"
+  }
+}

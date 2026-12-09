@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "sid": "s_42",
+  "seq": 8,
+  "type": "permission.resolved",
+  "ts_origin": 1765245002300,
+  "payload": {
+    "request_id": "perm_9",
+    "decision": "approve",
+    "scope": "session",
+    "resolved_by": "phone",
+    "reason": "Approved from iPhone lock-screen notification"
+  }
+}

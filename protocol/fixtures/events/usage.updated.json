@@ -1,0 +1,17 @@
+{
+  "v": 1,
+  "sid": "s_42",
+  "seq": 14,
+  "type": "usage.updated",
+  "ts_origin": 1765245009100,
+  "payload": {
+    "model": "composer-2.5",
+    "input_tokens": 14250,
+    "output_tokens": 1840,
+    "cache_read_tokens": 9600,
+    "context_tokens_used": 16090,
+    "context_tokens_limit": 200000,
+    "estimated_cost_usd": 0.0412,
+    "remaining_budget_usd": 19.9588
+  }
+}

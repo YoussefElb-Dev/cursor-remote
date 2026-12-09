@@ -1,0 +1,22 @@
+{
+  "v": 1,
+  "sid": "s_42",
+  "seq": 7,
+  "type": "permission.requested",
+  "ts_origin": 1765245001100,
+  "payload": {
+    "request_id": "perm_9",
+    "call_id": "tc_2",
+    "tool_name": "shell",
+    "title": "Run Go test suite",
+    "summary": "Execute unit tests inside workspace",
+    "risk_level": "write",
+    "risk_reason": "Runs local test binary in workspace",
+    "command": "go test ./... -v",
+    "file_path": "internal/parser/lexer.go",
+    "diff_preview": "@@ -40,3 +40,5 @@\n- panic(err)\n+ return Token{}, fmt.Errorf(\"lex error: %w\", err)",
+    "allowed_scopes": ["once", "session", "folder", "always"],
+    "expires_at_ms": 1765245301100,
+    "requires_biometric": false
+  }
+}

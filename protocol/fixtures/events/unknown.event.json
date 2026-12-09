@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "sid": "s_42",
+  "seq": 17,
+  "type": "future.telemetry_hint",
+  "ts_origin": 1765245009900,
+  "payload": {
+    "raw_json": "{\"hint\":\"prefetch_ast\",\"priority\":2}"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "sid": "s_42",
+  "seq": 0,
+  "type": "git.commit",
+  "ts_origin": 1765245018000,
+  "idempotency_key": "cmd-0011-git-commit",
+  "payload": {
+    "workspace_id": "ws_api",
+    "message": "fix(parser): return typed error instead of panicking on malformed input",
+    "paths": ["internal/parser/lexer.go", "internal/parser/lexer_test.go"],
+    "stage_all": false
+  }
+}

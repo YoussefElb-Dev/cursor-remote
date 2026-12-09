@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "sid": "s_42",
+  "seq": 0,
+  "type": "prompt.send",
+  "ts_origin": 1765245011000,
+  "idempotency_key": "cmd-0003-prompt-send",
+  "payload": {
+    "text": "Add a fuzz test for malformed UTF-8 tokens in @internal/parser/lexer.go",
+    "model": "composer-2.5",
+    "mode": "manual_approve",
+    "mentioned_paths": ["internal/parser/lexer.go"],
+    "queue_if_running": true
+  }
+}

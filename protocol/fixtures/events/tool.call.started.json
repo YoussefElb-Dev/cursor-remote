@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "sid": "s_42",
+  "seq": 4,
+  "type": "tool.call.started",
+  "ts_origin": 1765245000400,
+  "payload": {
+    "call_id": "tc_1",
+    "tool_name": "read_file",
+    "title": "Read internal/parser/lexer.go",
+    "summary": "Lines 1-120",
+    "arguments_json": "{\"path\":\"internal/parser/lexer.go\",\"start_line\":1,\"end_line\":120}"
+  }
+}

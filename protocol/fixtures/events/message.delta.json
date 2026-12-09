@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "sid": "s_42",
+  "seq": 3,
+  "type": "message.delta",
+  "ts_origin": 1765245000123,
+  "payload": {
+    "message_id": "m_1",
+    "role": "assistant",
+    "text": "Refactoring the parser",
+    "coalesced": false,
+    "coalesced_count": 1
+  }
+}

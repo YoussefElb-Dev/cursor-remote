@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "sid": "s_42",
+  "seq": 5,
+  "type": "tool.call.output",
+  "ts_origin": 1765245000480,
+  "payload": {
+    "call_id": "tc_1",
+    "chunk": "package parser\n\nfunc (l *Lexer) NextToken() (Token, error) { ... }",
+    "is_stderr": false
+  }
+}

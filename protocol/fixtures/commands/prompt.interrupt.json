@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "sid": "s_42",
+  "seq": 0,
+  "type": "prompt.interrupt",
+  "ts_origin": 1765245012000,
+  "idempotency_key": "cmd-0004-prompt-interrupt",
+  "payload": {
+    "reason": "Switching approach before editing"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "sid": "s_42",
+  "seq": 0,
+  "type": "command.ack",
+  "ts_origin": 1765245000010,
+  "idempotency_key": "550e8400-e29b-41d4-a716-446655440000",
+  "payload": {
+    "idempotency_key": "550e8400-e29b-41d4-a716-446655440000",
+    "command_type": "prompt.send",
+    "accepted": true,
+    "resulting_sid": "s_42",
+    "ts_bridge_recv": 1765245000009
+  }
+}

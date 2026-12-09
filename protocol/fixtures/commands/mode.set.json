@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "sid": "s_42",
+  "seq": 0,
+  "type": "mode.set",
+  "ts_origin": 1765245013000,
+  "idempotency_key": "cmd-0006-mode-set",
+  "payload": {
+    "mode": "plan"
+  }
+}

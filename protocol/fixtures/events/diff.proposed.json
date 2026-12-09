@@ -1,0 +1,27 @@
+{
+  "v": 1,
+  "sid": "s_42",
+  "seq": 9,
+  "type": "diff.proposed",
+  "ts_origin": 1765245002600,
+  "payload": {
+    "diff_id": "diff_1",
+    "file_path": "internal/parser/lexer.go",
+    "language": "go",
+    "change_kind": "modified",
+    "additions": 4,
+    "deletions": 1,
+    "unified_diff": "--- a/internal/parser/lexer.go\n+++ b/internal/parser/lexer.go\n@@ -40,3 +40,6 @@\n-\tpanic(err)\n+\tif err != nil {\n+\t\treturn Token{}, fmt.Errorf(\"lex error at %d: %w\", l.pos, err)\n+\t}",
+    "hunks": [
+      {
+        "hunk_id": "h_1",
+        "old_start": 40,
+        "old_lines": 3,
+        "new_start": 40,
+        "new_lines": 6,
+        "content": "-\tpanic(err)\n+\tif err != nil {\n+\t\treturn Token{}, fmt.Errorf(\"lex error at %d: %w\", l.pos, err)\n+\t}"
+      }
+    ],
+    "turn_id": "turn_1"
+  }
+}

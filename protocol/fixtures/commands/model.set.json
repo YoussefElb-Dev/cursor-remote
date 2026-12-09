@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "sid": "s_42",
+  "seq": 0,
+  "type": "model.set",
+  "ts_origin": 1765245014000,
+  "idempotency_key": "cmd-0007-model-set",
+  "payload": {
+    "model": "sonnet-4",
+    "reasoning_effort": "medium"
+  }
+}

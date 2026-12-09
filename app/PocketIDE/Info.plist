@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>$(DEVELOPMENT_LANGUAGE)</string>
+  <key>CFBundleDisplayName</key>
+  <string>PocketIDE</string>
+  <key>CFBundleExecutable</key>
+  <string>$(EXECUTABLE_NAME)</string>
+  <key>CFBundleIdentifier</key>
+  <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundleName</key>
+  <string>$(PRODUCT_NAME)</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>$(MARKETING_VERSION)</string>
+  <key>CFBundleVersion</key>
+  <string>$(CURRENT_PROJECT_VERSION)</string>
+  <key>LSRequiresIPhoneOS</key>
+  <true/>
+  <key>NSSupportsLiveActivities</key>
+  <true/>
+  <key>NSSupportsLiveActivitiesFrequentUpdates</key>
+  <true/>
+  <key>UILaunchScreen</key>
+  <dict>
+    <key>UIColorName</key>
+    <string>LaunchBlack</string>
+  </dict>
+  <key>UIApplicationSceneManifest</key>
+  <dict>
+    <key>UIApplicationSupportsMultipleScenes</key>
+    <false/>
+  </dict>
+  <key>UISupportedInterfaceOrientations</key>
+  <array>
+    <string>UIInterfaceOrientationPortrait</string>
+    <string>UIInterfaceOrientationLandscapeLeft</string>
+    <string>UIInterfaceOrientationLandscapeRight</string>
+  </array>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>PocketIDE uses your microphone to dictate coding instructions directly to your desktop agent.</string>
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>PocketIDE transcribes your spoken coding prompts on-device.</string>
+  <key>NSCameraUsageDescription</key>
+  <string>PocketIDE uses the camera to scan Desktop Bridge QR pairing codes and attach photos of errors or whiteboards.</string>
+  <key>NSPhotoLibraryUsageDescription</key>
+  <string>PocketIDE lets you attach screenshots and UI mockups directly to coding sessions.</string>
+  <key>NSFaceIDUsageDescription</key>
+  <string>PocketIDE uses Face ID to protect destructive shell commands and lock paired sessions.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>PocketIDE discovers and connects directly to your desktop bridge over local Wi-Fi before falling back to the encrypted relay.</string>
+  <key>NSBonjourServices</key>
+  <array>
+    <string>_pocketide._tcp</string>
+  </array>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>com.pocketide.app</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>pocketide</string>
+      </array>
+    </dict>
+  </array>
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsLocalNetworking</key>
+    <true/>
+  </dict>
+</dict>
+</plist>

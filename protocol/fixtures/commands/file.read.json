@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "sid": "s_42",
+  "seq": 0,
+  "type": "file.read",
+  "ts_origin": 1765245016000,
+  "idempotency_key": "cmd-0009-file-read",
+  "payload": {
+    "workspace_id": "ws_api",
+    "path": "internal/parser/lexer.go",
+    "start_line": 1,
+    "end_line": 120
+  }
+}

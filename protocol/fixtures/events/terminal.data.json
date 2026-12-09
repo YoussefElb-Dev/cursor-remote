@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "sid": "s_42",
+  "seq": 11,
+  "type": "terminal.data",
+  "ts_origin": 1765245003400,
+  "payload": {
+    "terminal_id": "term_1",
+    "title": "go test ./...",
+    "data": "G1szMm1QQVNTG1swbSBpbnRlcm5hbC9wYXJzZXIgMC4xMnMK",
+    "is_stderr": false,
+    "dropped_prior_frames": false,
+    "dropped_count": 0
+  }
+}

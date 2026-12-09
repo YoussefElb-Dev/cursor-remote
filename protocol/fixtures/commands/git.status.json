@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "sid": "s_42",
+  "seq": 0,
+  "type": "git.status",
+  "ts_origin": 1765245017000,
+  "idempotency_key": "cmd-0010-git-status",
+  "payload": {
+    "workspace_id": "ws_api"
+  }
+}

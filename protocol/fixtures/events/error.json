@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "sid": "s_42",
+  "seq": 15,
+  "type": "error",
+  "ts_origin": 1765245009200,
+  "payload": {
+    "code": "HEADLESS_DISABLED",
+    "message": "Cursor headless mode is disabled by your organization administrator.",
+    "recoverable": false,
+    "retryable": false,
+    "detail": "team_policy: cli.headless=false"
+  }
+}

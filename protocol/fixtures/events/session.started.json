@@ -1,0 +1,17 @@
+{
+  "v": 1,
+  "sid": "s_42",
+  "seq": 1,
+  "type": "session.started",
+  "ts_origin": 1765245000000,
+  "payload": {
+    "workspace_id": "ws_api",
+    "workspace_name": "pocketide-api",
+    "workspace_path": "/Users/dev/src/pocketide-api",
+    "title": "Refactor parser error recovery",
+    "model": "composer-2.5",
+    "mode": "manual_approve",
+    "adapter": "cursor-cli",
+    "git_branch": "feat/parser-recovery"
+  }
+}

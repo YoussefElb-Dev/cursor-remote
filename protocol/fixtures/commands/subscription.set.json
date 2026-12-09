@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "sid": "s_42",
+  "seq": 0,
+  "type": "subscription.set",
+  "ts_origin": 1765245020000,
+  "idempotency_key": "cmd-0013-subscription-set",
+  "payload": {
+    "sid": "s_42",
+    "level": "summary"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "sid": "s_42",
+  "seq": 0,
+  "type": "terminal.input",
+  "ts_origin": 1765245015000,
+  "idempotency_key": "cmd-0008-terminal-input",
+  "payload": {
+    "terminal_id": "term_1",
+    "data": "Aw==",
+    "cols": 120,
+    "rows": 40
+  }
+}

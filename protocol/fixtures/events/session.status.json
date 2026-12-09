@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "sid": "s_42",
+  "seq": 2,
+  "type": "session.status",
+  "ts_origin": 1765245000050,
+  "payload": {
+    "state": "thinking",
+    "detail": "Analyzing parser token stream",
+    "active_tool_calls": 0,
+    "pending_approvals": 0
+  }
+}

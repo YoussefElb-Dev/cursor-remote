@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "sid": "s_42",
+  "seq": 0,
+  "type": "permission.respond",
+  "ts_origin": 1765245002200,
+  "idempotency_key": "cmd-0005-permission-respond",
+  "payload": {
+    "request_id": "perm_9",
+    "decision": "approve",
+    "scope": "session",
+    "reason": "Approved via lock-screen notification",
+    "biometric_verified": true
+  }
+}

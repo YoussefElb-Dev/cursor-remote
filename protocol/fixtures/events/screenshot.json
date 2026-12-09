@@ -1,0 +1,16 @@
+{
+  "v": 1,
+  "sid": "s_42",
+  "seq": 13,
+  "type": "screenshot",
+  "ts_origin": 1765245005000,
+  "payload": {
+    "screenshot_id": "shot_1",
+    "title": "Local dev server preview",
+    "mime_type": "image/png",
+    "width": 1,
+    "height": 1,
+    "source_url": "http://localhost:3000/dashboard",
+    "image_data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+  }
+}

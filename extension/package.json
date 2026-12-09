@@ -1,0 +1,32 @@
+{
+  "name": "pocketide-cursor-companion",
+  "displayName": "PocketIDE Companion for Cursor",
+  "description": "Optional Cursor companion extension feeding open files, diagnostics, and Open-in-Cursor actions to pocketide-bridge (no screen scraping or private APIs).",
+  "version": "1.0.0",
+  "publisher": "pocketide",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": ["Other"],
+  "activationEvents": ["onStartupFinished"],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "pocketide.sendToPhone",
+        "title": "PocketIDE: Send Selection or File to Phone"
+      },
+      {
+        "command": "pocketide.showPairing",
+        "title": "PocketIDE: Show Pairing Code"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "tsc -p ."
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.90.0",
+    "typescript": "^5.8.0"
+  }
+}

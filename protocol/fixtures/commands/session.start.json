@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "sid": "",
+  "seq": 0,
+  "type": "session.start",
+  "ts_origin": 1765245000001,
+  "idempotency_key": "cmd-0001-session-start",
+  "payload": {
+    "workspace_id": "ws_api",
+    "prompt": "Refactor the parser error recovery and run tests",
+    "model": "composer-2.5",
+    "mode": "manual_approve",
+    "reasoning_effort": "high",
+    "create_worktree": false,
+    "branch": "feat/parser-recovery",
+    "custom_instructions": "Prefer small idiomatic Go functions."
+  }
+}

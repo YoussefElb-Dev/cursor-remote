@@ -14,3 +14,9 @@ ios/.build/
 *.p12
 *.cer
 assets/brand/manifest.json
+bin/
+*.exe
+.pocketide-tmp/
+app/PocketIDE.xcodeproj/
+design-concepts/
+*.ipa

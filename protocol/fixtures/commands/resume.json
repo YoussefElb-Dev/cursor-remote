@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "sid": "s_42",
+  "seq": 0,
+  "type": "resume",
+  "ts_origin": 1765245019000,
+  "idempotency_key": "cmd-0012-resume",
+  "payload": {
+    "sid": "s_42",
+    "last_seq": 12,
+    "level": "live"
+  }
+}

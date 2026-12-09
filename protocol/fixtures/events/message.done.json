@@ -1,0 +1,16 @@
+{
+  "v": 1,
+  "sid": "s_42",
+  "seq": 16,
+  "type": "message.done",
+  "ts_origin": 1765245009500,
+  "payload": {
+    "message_id": "m_1",
+    "role": "assistant",
+    "full_text": "Refactored the parser error recovery in `internal/parser/lexer.go:42` and verified all 18 tests pass.",
+    "thinking_summary": "Inspected lexer panic path, replaced panic with typed diagnostic, ran go test.",
+    "model": "composer-2.5",
+    "duration_ms": 9377,
+    "stop_reason": "end_turn"
+  }
+}

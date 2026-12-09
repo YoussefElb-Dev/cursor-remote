@@ -1,0 +1,529 @@
+syntax = "proto3";
+
+package pocketide.v1;
+
+option go_package = "github.com/pocketide/pocketide/protocol/gen/go/pocketide/v1;pocketidev1";
+
+// EncryptedFrame wraps a serialized Envelope when E2EE is active.
+// AAD = bigEndianUint32(v) || uint8(direction) || sid_utf8 || bigEndianUint64(seq).
+message EncryptedFrame {
+  uint32 v = 1;
+  string sid = 2;
+  uint64 seq = 3;
+  uint32 direction = 4; // 1 = bridge->phone, 2 = phone->bridge
+  uint32 key_epoch = 5;
+  bytes ciphertext = 6; // AEAD ciphertext + 16-byte tag (ChaCha20-Poly1305)
+}
+
+// Envelope is the single multiplexed wire message for every command, event, and control frame.
+message Envelope {
+  uint32 v = 1;
+  string sid = 2;
+  uint64 seq = 3;
+  string type = 4;
+  int64 ts_origin = 5; // Unix epoch milliseconds (monotonic-adjusted)
+  string idempotency_key = 6; // Client-generated UUID for commands; echoed in CommandAck
+
+  oneof payload {
+    // Control frames
+    HandshakeRequest handshake_request = 10;
+    HandshakeResponse handshake_response = 11;
+    Heartbeat heartbeat = 12;
+    CommandAck command_ack = 13;
+    SubscriptionSet subscription_set = 14;
+    SessionListRequest session_list_request = 15;
+    SessionListResponse session_list_response = 16;
+
+    // Bridge -> Phone events (16 canonical types)
+    SessionStarted session_started = 20;
+    SessionStatusEvent session_status = 21;
+    MessageDelta message_delta = 22;
+    MessageDone message_done = 23;
+    ToolCallStarted tool_call_started = 24;
+    ToolCallOutput tool_call_output = 25;
+    ToolCallDone tool_call_done = 26;
+    PermissionRequested permission_requested = 27;
+    PermissionResolved permission_resolved = 28;
+    DiffProposed diff_proposed = 29;
+    FileChanged file_changed = 30;
+    TerminalData terminal_data = 31;
+    TestResult test_result = 32;
+    ScreenshotEvent screenshot = 33;
+    UsageUpdated usage_updated = 34;
+    ErrorEvent error = 35;
+    ModelsSyncEvent models_sync = 36;
+
+    // Phone -> Bridge commands (12 canonical + custom model management)
+    SessionStartCommand session_start = 40;
+    SessionStopCommand session_stop = 41;
+    PromptSendCommand prompt_send = 42;
+    PromptInterruptCommand prompt_interrupt = 43;
+    PermissionRespondCommand permission_respond = 44;
+    ModeSetCommand mode_set = 45;
+    ModelSetCommand model_set = 46;
+    TerminalInputCommand terminal_input = 47;
+    FileReadCommand file_read = 48;
+    GitStatusCommand git_status = 49;
+    GitCommitCommand git_commit = 50;
+    ResumeCommand resume = 51;
+    CustomModelUpsertCommand custom_model_upsert = 52;
+    CustomModelDeleteCommand custom_model_delete = 53;
+    ModelsRefreshCommand models_refresh = 54;
+
+    // Forward-compatibility carrier for unrecognized future event types
+    UnknownPayload unknown = 99;
+  }
+}
+
+message UnknownPayload {
+  string raw_json = 1;
+  bytes raw_bytes = 2;
+}
+
+// ============================================================================
+// Shared Enums & Value Types
+// ============================================================================
+
+enum AgentMode {
+  AGENT_MODE_UNSPECIFIED = 0;
+  AGENT_MODE_ASK = 1;
+  AGENT_MODE_PLAN = 2;
+  AGENT_MODE_AUTO = 3;
+  AGENT_MODE_MANUAL_APPROVE = 4;
+}
+
+enum SessionState {
+  SESSION_STATE_UNSPECIFIED = 0;
+  SESSION_STATE_IDLE = 1;
+  SESSION_STATE_THINKING = 2;
+  SESSION_STATE_RUNNING_TOOL = 3;
+  SESSION_STATE_WAITING_APPROVAL = 4;
+  SESSION_STATE_WAITING_INPUT = 5;
+  SESSION_STATE_DONE = 6;
+  SESSION_STATE_ERROR = 7;
+  SESSION_STATE_STOPPED = 8;
+}
+
+enum SubscriptionLevel {
+  SUBSCRIPTION_LEVEL_UNSPECIFIED = 0;
+  SUBSCRIPTION_LEVEL_LIVE = 1;
+  SUBSCRIPTION_LEVEL_SUMMARY = 2;
+  SUBSCRIPTION_LEVEL_NONE = 3;
+}
+
+enum RiskLevel {
+  RISK_LEVEL_UNSPECIFIED = 0;
+  RISK_LEVEL_READ_ONLY = 1;
+  RISK_LEVEL_WRITE = 2;
+  RISK_LEVEL_NETWORK = 3;
+  RISK_LEVEL_DESTRUCTIVE = 4;
+}
+
+enum PermissionDecision {
+  PERMISSION_DECISION_UNSPECIFIED = 0;
+  PERMISSION_DECISION_APPROVE = 1;
+  PERMISSION_DECISION_DENY = 2;
+}
+
+enum ApprovalScope {
+  APPROVAL_SCOPE_UNSPECIFIED = 0;
+  APPROVAL_SCOPE_ONCE = 1;
+  APPROVAL_SCOPE_SESSION = 2;
+  APPROVAL_SCOPE_FOLDER = 3;
+  APPROVAL_SCOPE_ALWAYS = 4;
+}
+
+enum FileChangeKind {
+  FILE_CHANGE_KIND_UNSPECIFIED = 0;
+  FILE_CHANGE_KIND_ADDED = 1;
+  FILE_CHANGE_KIND_MODIFIED = 2;
+  FILE_CHANGE_KIND_DELETED = 3;
+  FILE_CHANGE_KIND_RENAMED = 4;
+}
+
+message Attachment {
+  string id = 1;
+  string name = 2;
+  string mime_type = 3;
+  uint64 size_bytes = 4;
+  bytes data = 5;
+  string workspace_path = 6;
+}
+
+message ModelInfo {
+  string id = 1;
+  string display_name = 2;
+  string speed_label = 3;
+  uint32 context_window = 4;
+  string cost_label = 5;
+  bool supports_reasoning_effort = 6;
+  string provider = 7;
+  string provider_label = 8;
+  string endpoint = 9;
+  bool is_custom = 10;
+  bool is_pinned = 11;
+  bool is_enabled = 12;
+  repeated string supported_efforts = 13;
+  bool supports_vision = 14;
+  string source = 15;
+}
+
+message ModelsSyncEvent {
+  repeated ModelInfo models = 1;
+}
+
+message CustomModelUpsertCommand {
+  ModelInfo model = 1;
+  string api_key_env = 2;
+}
+
+message CustomModelDeleteCommand {
+  string model_id = 1;
+}
+
+message ModelsRefreshCommand {
+  bool probe_local_endpoints = 1;
+}
+
+message WorkspaceInfo {
+  string id = 1;
+  string name = 2;
+  string path = 3;
+  string git_branch = 4;
+  bool is_dirty = 5;
+}
+
+message SessionSummary {
+  string sid = 1;
+  string machine_id = 2;
+  string workspace_id = 3;
+  string workspace_name = 4;
+  string title = 5;
+  string model = 6;
+  AgentMode mode = 7;
+  SessionState state = 8;
+  string last_line = 9;
+  uint64 last_seq = 10;
+  int64 updated_at_ms = 11;
+  uint32 pending_approvals = 12;
+  string adapter = 13;
+}
+
+// ============================================================================
+// Control Frames
+// ============================================================================
+
+message HandshakeRequest {
+  uint32 min_v = 1;
+  uint32 max_v = 2;
+  string client_id = 3;
+  string client_name = 4;
+  int64 ts_client_send = 5;
+  bytes client_ephemeral_pub = 6;
+  string framing = 7; // "protobuf" or "json"
+}
+
+message HandshakeResponse {
+  uint32 negotiated_v = 1;
+  string machine_id = 2;
+  string machine_name = 3;
+  string bridge_version = 4;
+  int64 ts_client_send = 5;
+  int64 ts_server_recv = 6;
+  int64 ts_server_send = 7;
+  bytes bridge_ephemeral_pub = 8;
+  repeated string capabilities = 9;
+  repeated WorkspaceInfo workspaces = 10;
+  repeated ModelInfo models = 11;
+}
+
+message Heartbeat {
+  int64 ts_client_send = 1;
+  int64 ts_server_recv = 2;
+  int64 ts_server_send = 3;
+  bool online = 4;
+  uint32 active_sessions = 5;
+}
+
+message CommandAck {
+  string idempotency_key = 1;
+  string command_type = 2;
+  bool accepted = 3;
+  string error_code = 4;
+  string error_message = 5;
+  string resulting_sid = 6;
+  int64 ts_bridge_recv = 7;
+  string response_json = 8;
+}
+
+message SubscriptionSet {
+  string sid = 1;
+  SubscriptionLevel level = 2;
+}
+
+message SessionListRequest {
+  string workspace_id = 1;
+}
+
+message SessionListResponse {
+  repeated SessionSummary sessions = 1;
+}
+
+// ============================================================================
+// Bridge -> Phone Events
+// ============================================================================
+
+message SessionStarted {
+  string workspace_id = 1;
+  string workspace_name = 2;
+  string workspace_path = 3;
+  string title = 4;
+  string model = 5;
+  AgentMode mode = 6;
+  string adapter = 7;
+  string git_branch = 8;
+  string worktree_path = 9;
+}
+
+message SessionStatusEvent {
+  SessionState state = 1;
+  string detail = 2;
+  uint32 active_tool_calls = 3;
+  uint32 pending_approvals = 4;
+}
+
+message MessageDelta {
+  string message_id = 1;
+  string role = 2; // "assistant" or "thinking"
+  string text = 3;
+  bool coalesced = 4;
+  uint32 coalesced_count = 5;
+}
+
+message MessageDone {
+  string message_id = 1;
+  string role = 2;
+  string full_text = 3;
+  string thinking_summary = 4;
+  string model = 5;
+  uint64 duration_ms = 6;
+  string stop_reason = 7;
+}
+
+message ToolCallStarted {
+  string call_id = 1;
+  string tool_name = 2;
+  string title = 3;
+  string summary = 4;
+  string arguments_json = 5;
+}
+
+message ToolCallOutput {
+  string call_id = 1;
+  string chunk = 2;
+  bool is_stderr = 3;
+}
+
+message ToolCallDone {
+  string call_id = 1;
+  string tool_name = 2;
+  bool success = 3;
+  uint64 duration_ms = 4;
+  string output_preview = 5;
+  string error_message = 6;
+}
+
+message PermissionRequested {
+  string request_id = 1;
+  string call_id = 2;
+  string tool_name = 3;
+  string title = 4;
+  string summary = 5;
+  RiskLevel risk_level = 6;
+  string risk_reason = 7;
+  string command = 8;
+  string file_path = 9;
+  string diff_preview = 10;
+  repeated ApprovalScope allowed_scopes = 11;
+  int64 expires_at_ms = 12;
+  bool requires_biometric = 13;
+}
+
+message PermissionResolved {
+  string request_id = 1;
+  PermissionDecision decision = 2;
+  ApprovalScope scope = 3;
+  string resolved_by = 4; // "phone", "policy", "timeout"
+  string reason = 5;
+}
+
+message DiffHunk {
+  string hunk_id = 1;
+  uint32 old_start = 2;
+  uint32 old_lines = 3;
+  uint32 new_start = 4;
+  uint32 new_lines = 5;
+  string content = 6;
+}
+
+message DiffProposed {
+  string diff_id = 1;
+  string file_path = 2;
+  string language = 3;
+  FileChangeKind change_kind = 4;
+  uint32 additions = 5;
+  uint32 deletions = 6;
+  string unified_diff = 7;
+  repeated DiffHunk hunks = 8;
+  string turn_id = 9;
+}
+
+message FileChanged {
+  string file_path = 1;
+  FileChangeKind change_kind = 2;
+  uint32 additions = 3;
+  uint32 deletions = 4;
+  string turn_id = 5;
+  string sha256 = 6;
+}
+
+message TerminalData {
+  string terminal_id = 1;
+  string title = 2;
+  bytes data = 3;
+  bool is_stderr = 4;
+  bool dropped_prior_frames = 5;
+  uint32 dropped_count = 6;
+}
+
+message TestCaseResult {
+  string name = 1;
+  string suite = 2;
+  string status = 3; // "passed", "failed", "skipped"
+  uint64 duration_ms = 4;
+  string failure_message = 5;
+  string stack_trace = 6;
+  string file_path = 7;
+  uint32 line = 8;
+}
+
+message TestResult {
+  string run_id = 1;
+  string command = 2;
+  uint32 passed = 3;
+  uint32 failed = 4;
+  uint32 skipped = 5;
+  uint64 duration_ms = 6;
+  repeated TestCaseResult cases = 7;
+}
+
+message ScreenshotEvent {
+  string screenshot_id = 1;
+  string title = 2;
+  string mime_type = 3;
+  uint32 width = 4;
+  uint32 height = 5;
+  string source_url = 6;
+  bytes image_data = 7;
+}
+
+message UsageUpdated {
+  string model = 1;
+  uint64 input_tokens = 2;
+  uint64 output_tokens = 3;
+  uint64 cache_read_tokens = 4;
+  uint64 context_tokens_used = 5;
+  uint64 context_tokens_limit = 6;
+  double estimated_cost_usd = 7;
+  double remaining_budget_usd = 8;
+}
+
+message ErrorEvent {
+  string code = 1;
+  string message = 2;
+  bool recoverable = 3;
+  bool retryable = 4;
+  string detail = 5;
+}
+
+// ============================================================================
+// Phone -> Bridge Commands
+// ============================================================================
+
+message SessionStartCommand {
+  string workspace_id = 1;
+  string prompt = 2;
+  string model = 3;
+  AgentMode mode = 4;
+  string reasoning_effort = 5;
+  bool create_worktree = 6;
+  string branch = 7;
+  repeated Attachment attachments = 8;
+  string custom_instructions = 9;
+}
+
+message SessionStopCommand {
+  bool force = 1;
+  string reason = 2;
+}
+
+message PromptSendCommand {
+  string text = 1;
+  string model = 2;
+  AgentMode mode = 3;
+  repeated Attachment attachments = 4;
+  repeated string mentioned_paths = 5;
+  bool queue_if_running = 6;
+}
+
+message PromptInterruptCommand {
+  string reason = 1;
+}
+
+message PermissionRespondCommand {
+  string request_id = 1;
+  PermissionDecision decision = 2;
+  ApprovalScope scope = 3;
+  string reason = 4;
+  bool biometric_verified = 5;
+}
+
+message ModeSetCommand {
+  AgentMode mode = 1;
+}
+
+message ModelSetCommand {
+  string model = 1;
+  string reasoning_effort = 2;
+}
+
+message TerminalInputCommand {
+  string terminal_id = 1;
+  bytes data = 2;
+  uint32 cols = 3;
+  uint32 rows = 4;
+}
+
+message FileReadCommand {
+  string workspace_id = 1;
+  string path = 2;
+  uint32 start_line = 3;
+  uint32 end_line = 4;
+}
+
+message GitStatusCommand {
+  string workspace_id = 1;
+}
+
+message GitCommitCommand {
+  string workspace_id = 1;
+  string message = 2;
+  repeated string paths = 3;
+  bool stage_all = 4;
+}
+
+message ResumeCommand {
+  string sid = 1;
+  uint64 last_seq = 2;
+  SubscriptionLevel level = 3;
+}
